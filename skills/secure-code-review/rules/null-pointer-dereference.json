@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "rule_id": "null-pointer-dereference",
+  "proof_level": "dataflow",
+  "applies_to": {
+    "languages": ["python"],
+    "frameworks": ["stdlib", "re", "sqlalchemy"]
+  },
+  "sources": [
+    {"kind": "method-call", "names": ["get"], "max_positional_args": 1, "default_param_index": 1, "description": "mapping .get without a non-None default"},
+    {"kind": "method-call", "names": ["first", "one_or_none", "scalar", "find_one", "find_by_id"], "description": "query API returning row-or-None"},
+    {"kind": "method-call", "names": ["match", "search", "fullmatch"], "description": "regex match returning Match-or-None"},
+    {"kind": "function-call", "names": ["re.match", "re.search", "re.fullmatch"], "description": "regex module call returning Match-or-None"},
+    {"kind": "function-call", "names": ["os.getenv", "os.environ.get"], "max_positional_args": 1, "default_param_index": 1, "description": "environment lookup without a non-None default"},
+    {"kind": "function-call", "names": ["getattr"], "min_positional_args": 3, "default_param_index": 2, "description": "getattr whose default may be None"},
+    {"kind": "constant-none", "description": "explicit None assignment"},
+    {"kind": "optional-annotation", "description": "parameter or annotation typed Optional[T] / T | None"},
+    {"kind": "same-file-optional-return", "description": "call to a same-file function that may return None"}
+  ],
+  "propagation": ["assign", "walrus", "bool-op-result", "ifexp-result"],
+  "sinks": [
+    {"kind": "attribute", "description": "x.attr on a maybe-None value"},
+    {"kind": "method", "description": "x.m() on a maybe-None value"},
+    {"kind": "subscript", "description": "x[i] on a maybe-None value"},
+    {"kind": "call", "description": "calling a maybe-None value x()"},
+    {"kind": "iterate", "description": "for _ in x over a maybe-None value"},
+    {"kind": "arith", "description": "binary arithmetic on a maybe-None value"}
+  ],
+  "guards": [
+    "truthiness", "is-none", "is-not-none", "isinstance", "hasattr",
+    "short-circuit-and", "short-circuit-or", "assert", "branch-terminates",
+    "conditional-expression"
+  ],
+  "none_safe_callees": ["isinstance", "len", "bool", "repr", "str", "print", "type", "id", "callable", "format"],
+  "false_positive_conditions": [
+    "value passed as an argument is propagation, not a dereference; none-safe callees never dereference",
+    ".get / os.getenv / getattr with a non-None default cannot be None",
+    "state narrowed by a guard on the executed branch (truthiness, is-none checks, isinstance, hasattr on a non-dunder attribute, short-circuit, assert)",
+    "each arm of a conditional expression is narrowed by its own branch assumption, so `x = x if x is not None else {}` is not a source",
+    ".get() on an imported module, on an object built from one, or on an instance of a class defined in the file is a library call, not a mapping lookup",
+    "a same-named variable in a different function scope is unrelated",
+    "known limitation: receiver types are not inferred, so str.find-style int returns are excluded from sources",
+    "known limitation: project-specific type-guard predicates (isListLike, isNoneValue) and never-returning helpers are not recognized as guards"
+  ],
+  "required_evidence": {
+    "dataflow": ["source", "sink", "guards", "unguarded_path"]
+  },
+  "guide_basis": [
+    {"guide_id": "software-security-guide-2021", "control": "코드오류 1", "reference": "references/diagnosis-implementation-b.md"},
+    {"guide_id": "python-secure-coding-guide-2022", "control": "코드오류 1", "reference": "references/checklist.md"}
+  ],
+  "examples": {
+    "vulnerable": "def lookup_owner(registry, record_id):\n    owner = registry.one_or_none(record_id)\n    return owner.name\n",
+    "safe": "def lookup_owner(registry, record_id):\n    owner = registry.one_or_none(record_id)\n    if owner is None:\n        raise LookupError(\"owner missing\")\n    return owner.name\n"
+  }
+}

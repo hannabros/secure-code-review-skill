@@ -1,0 +1,25 @@
+{
+  "guide_bad.py": [
+    {"rule_id": "improper-exception-handling", "source_line": 7, "sink_line": 8, "kind": "return", "verdict_hint": "confirmed"}
+  ],
+  "guide_good.py": [],
+  "empty_container.py": [
+    {"rule_id": "improper-exception-handling", "source_line": 7, "sink_line": 8, "kind": "return", "verdict_hint": "confirmed"}
+  ],
+  "default_instance.py": [
+    {"rule_id": "improper-exception-handling", "source_line": 11, "sink_line": 12, "kind": "return", "verdict_hint": "confirmed"}
+  ],
+  "swallow_then_use.py": [
+    {"rule_id": "improper-exception-handling", "source_line": 8, "sink_line": 9, "kind": "pass", "verdict_hint": "confirmed"},
+    {"rule_id": "missing-error-response", "source_line": 8, "sink_line": 9, "kind": "pass", "verdict_hint": "confirmed"}
+  ],
+  "narrow_and_logged.py": [],
+  "ambiguous_guarded.py": [],
+  "ambiguous_unguarded.py": [
+    {"rule_id": "improper-exception-handling", "source_line": 7, "sink_line": 8, "kind": "return", "verdict_hint": "confirmed"},
+    {"rule_id": "null-pointer-dereference", "source_line": 12, "sink_line": 13, "kind": "attribute", "verdict_hint": "confirmed"}
+  ],
+  "ambiguous_nocaller.py": [
+    {"rule_id": "improper-exception-handling", "source_line": 7, "sink_line": 8, "kind": "return", "verdict_hint": "needs_review"}
+  ]
+}

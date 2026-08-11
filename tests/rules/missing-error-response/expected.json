@@ -1,0 +1,12 @@
+{
+  "guide_bad.py": [
+    {"rule_id": "missing-error-response", "source_line": 7, "sink_line": 8, "kind": "pass", "verdict_hint": "advisory"}
+  ],
+  "guide_good.py": [],
+  "logged_fallthrough.py": [
+    {"rule_id": "missing-error-response", "source_line": 11, "sink_line": 11, "kind": "handler", "verdict_hint": "advisory"}
+  ],
+  "loop_continue.py": [
+    {"rule_id": "missing-error-response", "source_line": 9, "sink_line": 10, "kind": "pass", "verdict_hint": "advisory"}
+  ]
+}

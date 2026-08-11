@@ -1,0 +1,4 @@
+interface:
+  display_name: "Secure Code Review"
+  short_description: "전체 코드 원장을 봉인하고 49개 보안 통제를 전수조사"
+  default_prompt: "Use $secure-code-review to seal the complete Git-aware code inventory, disposition every candidate and applicable guide control, propose exact fixes, and open the localhost review app."

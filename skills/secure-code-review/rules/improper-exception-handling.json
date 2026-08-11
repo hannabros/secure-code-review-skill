@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "rule_id": "improper-exception-handling",
+  "proof_level": "local",
+  "applies_to": {"languages": ["python"], "frameworks": ["stdlib"]},
+  "sources": [
+    {"kind": "except-clause", "breadth": ["bare", "broad", "narrow"], "description": "an except handler whose exit disposition decides the verdict"}
+  ],
+  "propagation": ["handler-exit-path"],
+  "sinks": [
+    {"kind": "return", "description": "handler returns a value instead of signalling the failure"},
+    {"kind": "pass", "description": "handler swallows the exception and a security-relevant value continues downstream"},
+    {"kind": "handler", "description": "handler falls through without raising or returning an error"}
+  ],
+  "guards": ["re-raise", "process-exit", "caller-checks-none"],
+  "exit_dispositions": [
+    {"form": "raise", "class": "fail-closed"},
+    {"form": "process-exit", "class": "fail-closed"},
+    {"form": "success-literal", "class": "fail-open"},
+    {"form": "empty-container", "class": "fail-open"},
+    {"form": "constructed-default", "class": "fail-open"},
+    {"form": "substitute-value", "class": "fail-open"},
+    {"form": "implicit-none", "class": "ambiguous"},
+    {"form": "explicit-none", "class": "ambiguous"},
+    {"form": "false-literal", "class": "ambiguous"}
+  ],
+  "amplifiers": [
+    {"kind": "dangerous-sink", "description": "the try body performs code execution or deserialization (eval, exec, pickle.loads, yaml.load, subprocess, os.system) and the handler conceals its failure"},
+    {"kind": "security-sink", "description": "the try body performs a lock, authentication, authorization, signature, masking, encryption or integrity operation"},
+    {"kind": "boolean-success-contract", "description": "the enclosing function returns a boolean where True means allow or succeed"},
+    {"kind": "security-vocabulary", "description": "the enclosing function, variable or module name names a security control"}
+  ],
+  "advisory_conditions": [
+    "a fail-open or swallow exit with no amplifier is a guide violation without a demonstrated exploitable path",
+    "narrowing a broad except clause is an improvement even when the exit is fail-closed"
+  ],
+  "false_positive_conditions": [
+    "a handler that re-raises, including bare raise and raise ... from exc, is fail-closed",
+    "a handler that calls sys.exit or os._exit is fail-closed",
+    "returning None or False is undetermined until the caller contract is known; with no same-file call site the verdict is needs_review",
+    "known limitation: break or continue inside a loop nested in the handler is recorded as a swallow exit",
+    "known limitation: caller contracts are resolved within one file only"
+  ],
+  "required_evidence": {"local": ["sink", "guards", "unguarded_path"]},
+  "guide_basis": [
+    {"guide_id": "software-security-guide-2021", "control": "에러처리 3", "reference": "references/diagnosis-implementation-b.md"},
+    {"guide_id": "python-secure-coding-guide-2022", "control": "에러처리 3", "reference": "references/checklist.md"}
+  ],
+  "examples": {
+    "vulnerable": "def acquire_lock(client, name):\n    try:\n        return client.set(name, 1, nx=True)\n    except Exception:\n        return True\n",
+    "safe": "def acquire_lock(client, name):\n    try:\n        return client.set(name, 1, nx=True)\n    except OSError as exc:\n        raise RuntimeError(name) from exc\n"
+  }
+}

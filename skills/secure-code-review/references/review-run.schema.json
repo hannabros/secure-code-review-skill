@@ -1,0 +1,247 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Secure code review input",
+  "type": "object",
+  "required": ["analysis", "coverage", "findings"],
+  "properties": {
+    "title": {"type": "string"},
+    "scope": {"type": "array", "items": {"type": "string"}},
+    "analysis": {
+      "type": "object",
+      "required": [
+        "manifest_sha256", "inventory_sha256", "candidate_dispositions",
+        "manual_check_dispositions", "scope_gap_dispositions"
+      ],
+      "properties": {
+        "manifest_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "inventory_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "candidate_dispositions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["candidate_id", "status", "severity", "evidence", "finding_ids"],
+            "properties": {
+              "candidate_id": {"type": "string", "minLength": 1},
+              "status": {"enum": ["confirmed", "advisory", "false_positive", "needs_review"]},
+              "severity": {"enum": ["critical", "high", "medium", "low"]},
+              "advisory_action": {"type": "string", "minLength": 10},
+              "guide_basis": {"type": "array", "items": {"type": "string", "minLength": 1}},
+              "evidence": {"type": "string", "minLength": 20},
+              "finding_ids": {"type": "array", "items": {"type": "string", "minLength": 1}}
+            }
+          }
+        },
+        "manual_check_dispositions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["check_id", "status", "severity", "reviewed_scope_sha256", "evidence", "traces", "finding_ids"],
+            "properties": {
+              "check_id": {"type": "string", "minLength": 1},
+              "status": {"enum": ["passed", "found", "advisory", "needs_review"]},
+              "severity": {"enum": ["critical", "high", "medium", "low"]},
+              "advisory_action": {"type": "string", "minLength": 10},
+              "guide_basis": {"type": "array", "items": {"type": "string", "minLength": 1}},
+              "reviewed_scope_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+              "evidence": {"type": "string", "minLength": 20},
+              "traces": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 10}},
+              "finding_ids": {"type": "array", "items": {"type": "string", "minLength": 1}}
+            }
+          }
+        },
+        "scope_gap_dispositions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["gap_id", "status", "evidence"],
+            "properties": {
+              "gap_id": {"type": "string", "minLength": 1},
+              "status": {"enum": ["reviewed", "needs_review"]},
+              "evidence": {"type": "string", "minLength": 20}
+            }
+          }
+        }
+      }
+    },
+    "coverage": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "control_id", "category", "title", "status", "matched_languages",
+          "reviewed_files", "reviewed_scope_sha256", "candidate_ids",
+          "manual_check_ids", "advisory_count", "evidence", "reason",
+          "finding_ids", "bases"
+        ],
+        "properties": {
+          "control_id": {"type": "string", "minLength": 1},
+          "category": {"type": "string", "minLength": 1},
+          "title": {"type": "string", "minLength": 1},
+          "status": {
+            "enum": ["found", "not_found", "not_applicable", "needs_review"]
+          },
+          "matched_languages": {
+            "type": "array",
+            "items": {"type": "string", "minLength": 1}
+          },
+          "reviewed_files": {
+            "type": "array",
+            "items": {"type": "string", "minLength": 1}
+          },
+          "reviewed_scope_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "candidate_ids": {
+            "type": "array",
+            "items": {"type": "string", "minLength": 1}
+          },
+          "manual_check_ids": {
+            "type": "array",
+            "items": {"type": "string", "minLength": 1}
+          },
+          "advisory_count": {"type": "integer", "minimum": 0},
+          "evidence": {"type": "string"},
+          "reason": {"type": "string"},
+          "finding_ids": {
+            "type": "array",
+            "items": {"type": "string", "minLength": 1}
+          },
+          "bases": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["guide_id", "guide", "control", "applicability", "languages"],
+              "properties": {
+                "guide_id": {
+                  "enum": [
+                    "software-security-guide-2021",
+                    "python-secure-coding-guide-2022"
+                  ]
+                },
+                "guide": {"type": "string", "minLength": 1},
+                "control": {"type": "string", "minLength": 1},
+                "applicability": {"enum": ["common", "language-conditioned", "language-specific"]},
+                "languages": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {"type": "string", "minLength": 1}
+                },
+                "matched_languages": {
+                  "type": "array",
+                  "items": {"type": "string", "minLength": 1}
+                },
+                "references": {
+                  "type": "array",
+                  "items": {"type": "string", "minLength": 1}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id", "severity", "category", "title", "file", "start_line",
+          "end_line", "evidence", "reason", "language", "bases", "as_is", "to_be", "patch"
+        ],
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "severity": {"enum": ["critical", "high", "medium", "low"]},
+          "category": {"type": "string", "minLength": 1},
+          "title": {"type": "string", "minLength": 1},
+          "file": {"type": "string", "minLength": 1},
+          "language": {"type": "string", "minLength": 1},
+          "start_line": {"type": "integer", "minimum": 1},
+          "end_line": {"type": "integer", "minimum": 1},
+          "evidence": {"type": "string", "minLength": 1},
+          "attack_scenario": {"type": "string"},
+          "impact": {"type": "string"},
+          "reason": {"type": "string", "minLength": 1},
+          "bases": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["control_id", "guide_id", "guide", "control", "title", "applicability", "languages"],
+              "properties": {
+                "control_id": {"type": "string", "minLength": 1},
+                "guide_id": {
+                  "enum": [
+                    "software-security-guide-2021",
+                    "python-secure-coding-guide-2022"
+                  ]
+                },
+                "guide": {"type": "string", "minLength": 1},
+                "control": {"type": "string", "minLength": 1},
+                "title": {"type": "string", "minLength": 1},
+                "reference": {"type": "string"},
+                "applicability": {"enum": ["common", "language-conditioned", "language-specific"]},
+                "languages": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {"type": "string", "minLength": 1}
+                }
+              }
+            }
+          },
+          "as_is": {"type": "string"},
+          "to_be": {"type": "string"},
+          "patch": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": ["old_text", "new_text"],
+                "properties": {
+                  "old_text": {"type": "string"},
+                  "new_text": {"type": "string"}
+                }
+              },
+              {"type": "null"}
+            ]
+          },
+          "verification": {"type": "array", "items": {"type": "string"}},
+          "flow": {
+            "type": "object",
+            "required": ["source", "sink", "guards", "unguarded_path"],
+            "properties": {
+              "source": {
+                "type": "object",
+                "required": ["line"],
+                "properties": {
+                  "line": {"type": "integer", "minimum": 1},
+                  "desc": {"type": "string"}
+                }
+              },
+              "sink": {
+                "type": "object",
+                "required": ["line", "kind"],
+                "properties": {
+                  "line": {"type": "integer", "minimum": 1},
+                  "kind": {"type": "string", "minLength": 1},
+                  "desc": {"type": "string"}
+                }
+              },
+              "guards": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["line", "kind"],
+                  "properties": {
+                    "line": {"type": "integer", "minimum": 1},
+                    "kind": {"type": "string", "minLength": 1}
+                  }
+                }
+              },
+              "unguarded_path": {"type": "string", "minLength": 10}
+            }
+          },
+          "verification_method": {"enum": ["analyzer", "ast-local", "manual"]}
+        }
+      }
+    }
+  }
+}

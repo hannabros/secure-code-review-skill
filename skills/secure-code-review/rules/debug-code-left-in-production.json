@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "rule_id": "debug-code-left-in-production",
+  "proof_level": "local",
+  "applies_to": {"languages": ["python"], "frameworks": ["stdlib", "logging"]},
+  "sources": [
+    {"kind": "identifier", "pattern": "api_key|secret|token|password|credential|authorization|cookie|header|private_key|session_id|bearer", "description": "a value whose name marks it as a credential or authentication material"}
+  ],
+  "propagation": ["call-arg", "fstring", "format-substitution"],
+  "sinks": [
+    {"kind": "call", "description": "logger.debug, logging.debug, print, pprint, or an interactive debugger hook"}
+  ],
+  "guards": ["no-secret-argument", "non-debug-log-level"],
+  "false_positive_conditions": [
+    "a debug call with no secret-vocabulary argument is not emitted; the regex probe and the manual control check cover it",
+    "secret vocabulary appearing only in a comment is not an argument",
+    "logging above debug level is out of scope for this control"
+  ],
+  "required_evidence": {"local": ["sink", "guards", "unguarded_path"]},
+  "guide_basis": [
+    {"guide_id": "software-security-guide-2021", "control": "캡슐화 2", "reference": "references/diagnosis-implementation-b.md"},
+    {"guide_id": "python-secure-coding-guide-2022", "control": "캡슐화 2", "reference": "references/checklist.md"}
+  ],
+  "examples": {
+    "vulnerable": "def call(session, params):\n    logger.debug('Parameters: %s', params['api_key'])\n    return session.get('/v1', params=params)\n",
+    "safe": "def call(session, params):\n    logger.debug('Parameters: %s', sorted(params))\n    return session.get('/v1', params=params)\n"
+  }
+}

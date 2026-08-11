@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "rule_id": "missing-error-response",
+  "proof_level": "local",
+  "applies_to": {"languages": ["python"], "frameworks": ["stdlib"]},
+  "sources": [
+    {"kind": "except-clause", "breadth": ["bare", "broad", "narrow"], "description": "an except handler that produces no error response"}
+  ],
+  "propagation": ["handler-exit-path"],
+  "sinks": [
+    {"kind": "pass", "description": "handler swallows the exception with pass, continue or break"},
+    {"kind": "handler", "description": "handler falls through with no raise and no error return"}
+  ],
+  "guards": ["re-raise", "process-exit", "error-return"],
+  "exit_dispositions": [
+    {"form": "silent-pass", "class": "swallow"},
+    {"form": "silent-continue", "class": "swallow"},
+    {"form": "silent-break", "class": "swallow"},
+    {"form": "handler-falls-through", "class": "swallow"}
+  ],
+  "amplifiers": [
+    {"kind": "dangerous-sink", "description": "the try body performs code execution or deserialization and the handler conceals its failure"},
+    {"kind": "security-sink", "description": "the try body performs a security operation whose failure is now invisible"},
+    {"kind": "security-vocabulary", "description": "the enclosing function, variable or module name names a security control"}
+  ],
+  "advisory_conditions": [
+    "a swallowed exception with no security-relevant value continuing downstream is a guide violation without a demonstrated exploitable path"
+  ],
+  "false_positive_conditions": [
+    "a handler that logs and then re-raises produces an error response",
+    "a handler that returns an error value or raises a domain exception produces an error response",
+    "known limitation: break or continue inside a loop nested in the handler is recorded as a swallow exit"
+  ],
+  "required_evidence": {"local": ["sink", "guards", "unguarded_path"]},
+  "guide_basis": [
+    {"guide_id": "software-security-guide-2021", "control": "에러처리 2", "reference": "references/diagnosis-implementation-b.md"},
+    {"guide_id": "python-secure-coding-guide-2022", "control": "에러처리 2", "reference": "references/checklist.md"}
+  ],
+  "examples": {
+    "vulnerable": "def refresh(store):\n    try:\n        store.reload()\n    except Exception:\n        pass\n",
+    "safe": "def refresh(store):\n    try:\n        store.reload()\n    except OSError as exc:\n        raise RuntimeError('reload failed') from exc\n"
+  }
+}

@@ -1,0 +1,155 @@
+"""Single-traversal analysis entry point with per-node checker dispatch."""
+
+from __future__ import annotations
+
+import ast
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from .cfg import FunctionFlow
+from .checkers.debug_code import DebugCodeChecker
+from .checkers.exception_handler import ExceptionChecker
+from .checkers.null_pointer import NullChecker
+from .evidence import Evidence
+from .state import VarState
+from .summary import function_summaries
+
+CHECKER_CLASSES = {"null-pointer-dereference": NullChecker}
+
+# Structural checkers do not use the null-state lattice. They receive each
+# scope's AST node once and walk it themselves.
+STRUCTURAL_CHECKER_CLASSES = (ExceptionChecker, DebugCodeChecker)
+
+
+@dataclass
+class AnalysisResult:
+    evidence: list[Evidence] = field(default_factory=list)
+    functions: list[dict] = field(default_factory=list)
+    parse_error: str | None = None
+
+
+class _MultiChecker:
+    """Fans checker-protocol callbacks out to every active checker."""
+
+    def __init__(self, checkers):
+        self.checkers = checkers
+
+    def state_for_value(self, node, env):
+        for checker in self.checkers:
+            state = checker.state_for_value(node, env)
+            if state.tracked or state.null.value != "unknown":
+                return state
+        return VarState()
+
+    def check_sink(self, node, env, sink_kind, name):
+        for checker in self.checkers:
+            checker.check_sink(node, env, sink_kind, name)
+
+
+def imported_modules(tree: ast.Module) -> set[str]:
+    """Local names bound by import statements anywhere in the file.
+
+    A call on one of these is a library API call, not a mapping or query lookup.
+    """
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                names.add(alias.asname or alias.name.split(".")[0])
+        elif isinstance(node, ast.ImportFrom):
+            for alias in node.names:
+                if alias.name != "*":
+                    names.add(alias.asname or alias.name)
+    return names
+
+
+def local_classes(tree: ast.Module) -> set[str]:
+    """Class names defined anywhere in the file, including inside functions."""
+    return {node.name for node in ast.walk(tree) if isinstance(node, ast.ClassDef)}
+
+
+def _scopes(tree: ast.Module):
+    yield "<module>", tree
+
+    def visit(nodes, prefix):
+        for node in nodes:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                qualname = f"{prefix}{node.name}"
+                yield qualname, node
+                yield from visit(node.body, f"{qualname}.")
+            elif isinstance(node, ast.ClassDef):
+                yield from visit(node.body, f"{prefix}{node.name}.")
+
+    yield from visit(tree.body, "")
+
+
+def applicable_structural(packs: dict[str, dict], cls) -> dict[str, dict]:
+    """Packs this structural checker owns that apply to Python."""
+    return {
+        rule_id: packs[rule_id]
+        for rule_id in cls.RULE_IDS
+        if rule_id in packs and "python" in packs[rule_id]["applies_to"]["languages"]
+    }
+
+
+def analyze_source(source: str, filename: str, packs: dict[str, dict]) -> AnalysisResult:
+    result = AnalysisResult()
+    try:
+        tree = ast.parse(source, filename=filename)
+    except SyntaxError as exc:
+        result.parse_error = str(exc)
+        return result
+    applicable = {
+        rule_id: pack
+        for rule_id, pack in packs.items()
+        if "python" in pack["applies_to"]["languages"] and rule_id in CHECKER_CLASSES
+    }
+    summaries = function_summaries(tree)
+    modules = imported_modules(tree)
+    classes = local_classes(tree)
+    checkers = [
+        CHECKER_CLASSES[rule_id](pack, filename, summaries, modules, classes)
+        for rule_id, pack in sorted(applicable.items())
+    ]
+    structural = [
+        cls(applicable_structural(packs, cls), filename, tree)
+        for cls in STRUCTURAL_CHECKER_CLASSES
+        if applicable_structural(packs, cls)
+    ]
+    for qualname, node in _scopes(tree):
+        end_line = max(
+            (getattr(item, "end_lineno", getattr(item, "lineno", 1)) or 1 for item in ast.walk(node)),
+            default=1,
+        )
+        result.functions.append({
+            "qualname": qualname,
+            "start_line": getattr(node, "lineno", 1),
+            "end_line": end_line,
+        })
+        for checker in structural:
+            checker.check_scope(qualname, node)
+        if not checkers:
+            continue
+        envs = [checker.enter_function(qualname, node) for checker in checkers]
+        merged = envs[0]
+        for env in envs[1:]:
+            merged.vars.update(env.vars)
+        flow = FunctionFlow(_MultiChecker(checkers))
+        flow.run(node.body, merged)
+    for checker in structural:
+        result.evidence.extend(checker.evidence)
+    for checker in checkers:
+        result.evidence.extend(checker.evidence)
+    result.evidence.sort(key=lambda item: (item.file, item.sink_line, item.rule_id, item.source_line))
+    return result
+
+
+def analyze_file(path: Path | str, packs: dict[str, dict]) -> AnalysisResult:
+    path = Path(path)
+    try:
+        source = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as exc:
+        result = AnalysisResult()
+        result.parse_error = str(exc)
+        return result
+    return analyze_source(source, str(path), packs)

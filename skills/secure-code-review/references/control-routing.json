@@ -1,0 +1,90 @@
+{
+  "schema_version": 2,
+  "status_contract": {
+    "planning": ["pending", "not_applicable"],
+    "completed": ["found", "not_found", "not_applicable", "needs_review"]
+  },
+  "guides": [
+    {
+      "id": "software-security-guide-2021",
+      "name": "소프트웨어 보안약점 진단가이드 2021",
+      "control_count": 49,
+      "default_applicability": "common",
+      "languages": ["*"],
+      "references": [
+        "references/diagnosis-design.md",
+        "references/diagnosis-implementation-a.md",
+        "references/diagnosis-implementation-b.md"
+      ]
+    },
+    {
+      "id": "python-secure-coding-guide-2022",
+      "name": "Python 시큐어코딩 가이드 2022",
+      "control_count": 45,
+      "default_applicability": "language-specific",
+      "languages": ["python"],
+      "references": [
+        "references/checklist.md",
+        "references/secure-patterns.md",
+        "references/source-guide.md"
+      ]
+    }
+  ],
+  "controls": [
+    {"id":"sql-injection","category":"입력데이터 검증 및 표현","title":"SQL 삽입","software_control":"입력데이터 검증 및 표현 1","python_control":"입력데이터 검증 및 표현 1","applicability":"common"},
+    {"id":"code-injection","category":"입력데이터 검증 및 표현","title":"코드 삽입","software_control":"입력데이터 검증 및 표현 2","python_control":"입력데이터 검증 및 표현 2","applicability":"common"},
+    {"id":"path-traversal-resource-injection","category":"입력데이터 검증 및 표현","title":"경로 조작 및 자원 삽입","software_control":"입력데이터 검증 및 표현 3","python_control":"입력데이터 검증 및 표현 3","applicability":"common"},
+    {"id":"cross-site-scripting","category":"입력데이터 검증 및 표현","title":"크로스사이트 스크립트(XSS)","software_control":"입력데이터 검증 및 표현 4","python_control":"입력데이터 검증 및 표현 4","applicability":"common"},
+    {"id":"os-command-injection","category":"입력데이터 검증 및 표현","title":"운영체제 명령어 삽입","software_control":"입력데이터 검증 및 표현 5","python_control":"입력데이터 검증 및 표현 5","applicability":"common"},
+    {"id":"dangerous-file-upload","category":"입력데이터 검증 및 표현","title":"위험한 형식 파일 업로드","software_control":"입력데이터 검증 및 표현 6","python_control":"입력데이터 검증 및 표현 6","applicability":"common"},
+    {"id":"untrusted-url-redirect","category":"입력데이터 검증 및 표현","title":"신뢰되지 않은 URL주소로 자동접속 연결","software_control":"입력데이터 검증 및 표현 7","python_control":"입력데이터 검증 및 표현 7","applicability":"common"},
+    {"id":"xml-external-entity","category":"입력데이터 검증 및 표현","title":"부적절한 XML 외부 개체 참조","software_control":"입력데이터 검증 및 표현 8","python_control":"입력데이터 검증 및 표현 8","applicability":"common"},
+    {"id":"xml-injection","category":"입력데이터 검증 및 표현","title":"XML 삽입","software_control":"입력데이터 검증 및 표현 9","python_control":"입력데이터 검증 및 표현 9","applicability":"common"},
+    {"id":"ldap-injection","category":"입력데이터 검증 및 표현","title":"LDAP 삽입","software_control":"입력데이터 검증 및 표현 10","python_control":"입력데이터 검증 및 표현 10","applicability":"common"},
+    {"id":"cross-site-request-forgery","category":"입력데이터 검증 및 표현","title":"크로스사이트 요청 위조(CSRF)","software_control":"입력데이터 검증 및 표현 11","python_control":"입력데이터 검증 및 표현 11","applicability":"common"},
+    {"id":"server-side-request-forgery","category":"입력데이터 검증 및 표현","title":"서버사이드 요청 위조","software_control":"입력데이터 검증 및 표현 12","python_control":"입력데이터 검증 및 표현 12","applicability":"common"},
+    {"id":"http-response-splitting","category":"입력데이터 검증 및 표현","title":"HTTP 응답분할","software_control":"입력데이터 검증 및 표현 13","python_control":"입력데이터 검증 및 표현 13","applicability":"common"},
+    {"id":"integer-overflow","category":"입력데이터 검증 및 표현","title":"정수형 오버플로우","software_control":"입력데이터 검증 및 표현 14","python_control":"입력데이터 검증 및 표현 14","applicability":"language-conditioned","languages":["c","cpp","objective-c","java","kotlin","csharp","go","rust","swift","javascript","typescript"]},
+    {"id":"improper-security-input","category":"입력데이터 검증 및 표현","title":"보안기능 결정에 사용되는 부적절한 입력값","software_control":"입력데이터 검증 및 표현 15","python_control":"입력데이터 검증 및 표현 15","applicability":"common"},
+    {"id":"memory-buffer-overflow","category":"입력데이터 검증 및 표현","title":"메모리 버퍼 오버플로우","software_control":"입력데이터 검증 및 표현 16","python_control":null,"applicability":"language-conditioned","languages":["c","cpp","objective-c","rust"]},
+    {"id":"format-string-injection","category":"입력데이터 검증 및 표현","title":"포맷 스트링 삽입","software_control":"입력데이터 검증 및 표현 17","python_control":"입력데이터 검증 및 표현 16","applicability":"language-conditioned","languages":["c","cpp","objective-c"]},
+
+    {"id":"missing-authentication","category":"보안기능","title":"적절한 인증 없는 중요 기능 허용","software_control":"보안기능 1","python_control":"보안기능 1","applicability":"common"},
+    {"id":"improper-authorization","category":"보안기능","title":"부적절한 인가","software_control":"보안기능 2","python_control":"보안기능 2","applicability":"common"},
+    {"id":"incorrect-resource-permission","category":"보안기능","title":"중요한 자원에 대한 잘못된 권한 설정","software_control":"보안기능 3","python_control":"보안기능 3","applicability":"common"},
+    {"id":"weak-cryptography","category":"보안기능","title":"취약한 암호화 알고리즘 사용","software_control":"보안기능 4","python_control":"보안기능 4","applicability":"common"},
+    {"id":"unencrypted-sensitive-information","category":"보안기능","title":"암호화되지 않은 중요정보","software_control":"보안기능 5","python_control":"보안기능 5","applicability":"common"},
+    {"id":"hardcoded-sensitive-information","category":"보안기능","title":"하드코드된 중요정보","software_control":"보안기능 6","python_control":"보안기능 6","applicability":"common"},
+    {"id":"insufficient-key-length","category":"보안기능","title":"충분하지 않은 키 길이 사용","software_control":"보안기능 7","python_control":"보안기능 7","applicability":"common"},
+    {"id":"insecure-randomness","category":"보안기능","title":"적절하지 않은 난수 값 사용","software_control":"보안기능 8","python_control":"보안기능 8","applicability":"common"},
+    {"id":"weak-password-policy","category":"보안기능","title":"취약한 패스워드 허용","software_control":"보안기능 9","python_control":"보안기능 9","applicability":"common"},
+    {"id":"improper-signature-verification","category":"보안기능","title":"부적절한 전자서명 확인","software_control":"보안기능 10","python_control":"보안기능 10","applicability":"common"},
+    {"id":"improper-certificate-validation","category":"보안기능","title":"부적절한 인증서 유효성 검증","software_control":"보안기능 11","python_control":"보안기능 11","applicability":"common"},
+    {"id":"cookie-information-exposure","category":"보안기능","title":"사용자 하드디스크에 저장되는 쿠키를 통한 정보 노출","software_control":"보안기능 12","python_control":"보안기능 12","applicability":"common"},
+    {"id":"sensitive-information-in-comments","category":"보안기능","title":"주석문 안에 포함된 시스템 주요정보","software_control":"보안기능 13","python_control":"보안기능 13","applicability":"common"},
+    {"id":"unsalted-password-hash","category":"보안기능","title":"솔트 없이 일방향 해시 함수 사용","software_control":"보안기능 14","python_control":"보안기능 14","applicability":"common"},
+    {"id":"code-download-without-integrity","category":"보안기능","title":"무결성 검사없는 코드 다운로드","software_control":"보안기능 15","python_control":"보안기능 15","applicability":"common"},
+    {"id":"missing-authentication-attempt-limit","category":"보안기능","title":"반복된 인증시도 제한 기능 부재","software_control":"보안기능 16","python_control":"보안기능 16","applicability":"common"},
+
+    {"id":"toctou-race-condition","category":"시간 및 상태","title":"경쟁조건: 검사시점과 사용시점(TOCTOU)","software_control":"시간 및 상태 1","python_control":"시간 및 상태 1","applicability":"common"},
+    {"id":"unbounded-loop-or-recursion","category":"시간 및 상태","title":"종료되지 않는 반복문 또는 재귀 함수","software_control":"시간 및 상태 2","python_control":"시간 및 상태 2","applicability":"common"},
+
+    {"id":"error-message-information-exposure","category":"에러처리","title":"오류 메시지 정보노출","software_control":"에러처리 1","python_control":"에러처리 1","applicability":"common"},
+    {"id":"missing-error-response","category":"에러처리","title":"오류상황 대응 부재","software_control":"에러처리 2","python_control":"에러처리 2","applicability":"common"},
+    {"id":"improper-exception-handling","category":"에러처리","title":"부적절한 예외 처리","software_control":"에러처리 3","python_control":"에러처리 3","applicability":"common"},
+
+    {"id":"null-pointer-dereference","category":"코드오류","title":"Null Pointer 역참조","software_control":"코드오류 1","python_control":"코드오류 1","applicability":"language-conditioned","languages":["python","c","cpp","objective-c","java","kotlin","csharp","go","swift","javascript","typescript","ruby","php"]},
+    {"id":"improper-resource-release","category":"코드오류","title":"부적절한 자원 해제","software_control":"코드오류 2","python_control":"코드오류 2","applicability":"common"},
+    {"id":"use-after-free","category":"코드오류","title":"해제된 자원 사용","software_control":"코드오류 3","python_control":null,"applicability":"language-conditioned","languages":["c","cpp","objective-c","rust"]},
+    {"id":"uninitialized-variable","category":"코드오류","title":"초기화되지 않은 변수 사용","software_control":"코드오류 4","python_control":null,"applicability":"language-conditioned","languages":["c","cpp","objective-c"]},
+    {"id":"unsafe-deserialization","category":"코드오류","title":"신뢰할 수 없는 데이터의 역직렬화","software_control":"코드오류 5","python_control":"코드오류 3","applicability":"common"},
+
+    {"id":"cross-session-data-exposure","category":"캡슐화","title":"잘못된 세션에 의한 데이터 정보 노출","software_control":"캡슐화 1","python_control":"캡슐화 1","applicability":"common"},
+    {"id":"debug-code-left-in-production","category":"캡슐화","title":"제거되지 않고 남은 디버그 코드","software_control":"캡슐화 2","python_control":"캡슐화 2","applicability":"common"},
+    {"id":"mutable-private-data-returned","category":"캡슐화","title":"Public 메소드로부터 반환된 Private 배열","software_control":"캡슐화 3","python_control":"캡슐화 3","applicability":"language-conditioned","languages":["java","kotlin","csharp"]},
+    {"id":"public-mutable-data-stored","category":"캡슐화","title":"Private 배열에 Public 데이터 할당","software_control":"캡슐화 4","python_control":"캡슐화 4","applicability":"language-conditioned","languages":["java","kotlin","csharp"]},
+
+    {"id":"dns-dependent-security-decision","category":"API 오용","title":"DNS lookup에 의존한 보안결정","software_control":"API 오용 1","python_control":"API 오용 1","applicability":"common"},
+    {"id":"vulnerable-api-use","category":"API 오용","title":"취약한 API 사용","software_control":"API 오용 2","python_control":null,"applicability":"common"}
+  ]
+}

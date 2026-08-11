@@ -1,0 +1,10 @@
+{
+  "secret_in_debug.py": [
+    {"rule_id": "debug-code-left-in-production", "source_line": 9, "sink_line": 9, "kind": "call", "verdict_hint": "confirmed"},
+    {"rule_id": "debug-code-left-in-production", "source_line": 10, "sink_line": 10, "kind": "call", "verdict_hint": "confirmed"}
+  ],
+  "plain_debug.py": [],
+  "breakpoint_left.py": [
+    {"rule_id": "debug-code-left-in-production", "source_line": 5, "sink_line": 5, "kind": "call", "verdict_hint": "confirmed"}
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "guide_bad.py": [
+    {"rule_id": "null-pointer-dereference", "source_line": 6, "sink_line": 7, "kind": "attribute", "verdict_hint": "confirmed"},
+    {"rule_id": "null-pointer-dereference", "source_line": 11, "sink_line": 12, "kind": "method", "verdict_hint": "confirmed"},
+    {"rule_id": "null-pointer-dereference", "source_line": 16, "sink_line": 17, "kind": "arith", "verdict_hint": "confirmed"},
+    {"rule_id": "null-pointer-dereference", "source_line": 21, "sink_line": 22, "kind": "call", "verdict_hint": "confirmed"},
+    {"rule_id": "null-pointer-dereference", "source_line": 26, "sink_line": 28, "kind": "iterate", "verdict_hint": "confirmed"},
+    {"rule_id": "null-pointer-dereference", "source_line": 34, "sink_line": 35, "kind": "subscript", "verdict_hint": "confirmed"}
+  ],
+  "guide_good.py": [],
+  "renamed_variables.py": [
+    {"rule_id": "null-pointer-dereference", "source_line": 6, "sink_line": 7, "kind": "attribute", "verdict_hint": "confirmed"},
+    {"rule_id": "null-pointer-dereference", "source_line": 11, "sink_line": 12, "kind": "method", "verdict_hint": "confirmed"},
+    {"rule_id": "null-pointer-dereference", "source_line": 16, "sink_line": 17, "kind": "arith", "verdict_hint": "confirmed"},
+    {"rule_id": "null-pointer-dereference", "source_line": 21, "sink_line": 22, "kind": "call", "verdict_hint": "confirmed"},
+    {"rule_id": "null-pointer-dereference", "source_line": 26, "sink_line": 28, "kind": "iterate", "verdict_hint": "confirmed"},
+    {"rule_id": "null-pointer-dereference", "source_line": 34, "sink_line": 35, "kind": "subscript", "verdict_hint": "confirmed"}
+  ],
+  "split_function.py": [],
+  "short_circuit_safe.py": [],
+  "wrong_branch_guard.py": [
+    {"rule_id": "null-pointer-dereference", "source_line": 5, "sink_line": 7, "kind": "attribute", "verdict_hint": "confirmed"},
+    {"rule_id": "null-pointer-dereference", "source_line": 12, "sink_line": 16, "kind": "attribute", "verdict_hint": "confirmed"}
+  ]
+}

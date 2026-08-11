@@ -1,0 +1,31 @@
+{
+  "name": "secure-code-review",
+  "version": "0.4.0+codex.20260807120000",
+  "description": "Seal the complete code inventory, disposition every automated candidate and all 49 guide controls, prove rule-pack findings with a flow-sensitive analyzer, present exact fixes locally, and apply validated approved patches safely.",
+  "author": {
+    "name": "Secure Code Review Skill"
+  },
+  "keywords": [
+    "security",
+    "python",
+    "multi-language",
+    "code-review",
+    "secure-coding"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Secure Code Review",
+    "shortDescription": "Sealed exhaustive audit and safe patch approval",
+    "longDescription": "Index and hash the complete Git-aware scope once, disposition every automated candidate and every applicable manual control check, review all 49 software-guide controls and all applicable Python-guide controls, show exact fixes locally, and apply only validated approved patches.",
+    "developerName": "Secure Code Review Skill",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Interactive",
+      "Write"
+    ],
+    "defaultPrompt": [
+      "Review every applicable security-guide control in this repository and open the interactive review app with findings, exact fixes, and coverage evidence.",
+      "Audit this mixed-language project against the complete software guide and every Python-guide control that applies, then let me approve validated fixes in the browser."
+    ]
+  }
+}

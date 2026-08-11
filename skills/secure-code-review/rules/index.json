@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "packs": {
+    "debug-code-left-in-production": "06f60a1532f8fded8154b35b8b2731835bc0cc540605bc682f8c192913740503",
+    "improper-exception-handling": "adadeae1c0ed22be74f1447ab165e3037590e81edbbcffc5bb8d2c97ab5028f8",
+    "missing-error-response": "11519d878420f412d73718ffcec16cc7a0db9c660528072830dc184777914d23",
+    "null-pointer-dereference": "41cec97438a2b3b97a027e672cd7a0467d3c4b835cb8211b882839a185bb820a"
+  },
+  "pack_set_sha256": "6b03885e357151e623d2f5956e3ba378bc85aabd863e8009dca9951448828526"
+}

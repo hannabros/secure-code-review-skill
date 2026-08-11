@@ -1,0 +1,17 @@
+{
+  "name": "secure-code-review",
+  "owner": {
+    "name": "Secure Code Review Skill"
+  },
+  "metadata": {
+    "description": "Exhaustive Korean secure-coding guide review with rule packs, a flow-sensitive Python analyzer, and a semantic finding gate",
+    "version": "0.3.0"
+  },
+  "plugins": [
+    {
+      "name": "secure-code-review",
+      "description": "Review multi-language source against all 49 controls of the 2021 소프트웨어 보안약점 진단가이드 and all 45 Python controls of the 2022 Python 시큐어코딩 가이드, then approve validated patches in a localhost review app",
+      "source": "./"
+    }
+  ]
+}
