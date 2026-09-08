@@ -28,8 +28,9 @@
     {"kind": "dangerous-sink", "description": "the try body performs code execution or deserialization (eval, exec, pickle.loads, yaml.load, subprocess, os.system) and the handler conceals its failure"},
     {"kind": "security-sink", "description": "the try body performs a lock, authentication, authorization, signature, masking, encryption or integrity operation"},
     {"kind": "boolean-success-contract", "description": "the enclosing function returns a boolean where True means allow or succeed"},
-    {"kind": "security-vocabulary", "description": "the enclosing function, variable or module name names a security control"}
+    {"kind": "security-vocabulary", "description": "the enclosing function, variable or module name names a security control (auth, mask, secret, security, encrypt, ...); lock/token/filter are weak vocabulary and do not promote alone"}
   ],
+  "syntactic": {"except_breadth": ["bare", "broad"], "verdict_hint": "advisory", "description": "bare or broad except clause without semantic proof; false_positive when the handler is fail-closed (re-raise or exit), advisory when its exit is undetermined"},
   "advisory_conditions": [
     "a fail-open or swallow exit with no amplifier is a guide violation without a demonstrated exploitable path",
     "narrowing a broad except clause is an improvement even when the exit is fail-closed"

@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "rule_id": "weak-cryptography",
+  "proof_level": "local",
+  "applies_to": {
+    "languages": [
+      "python"
+    ],
+    "frameworks": [
+      "stdlib"
+    ]
+  },
+  "sources": [
+    {
+      "kind": "call",
+      "names": [
+        "hashlib.md5",
+        "hashlib.sha1",
+        "hashlib.new('md5'|'sha1')",
+        "DES.new",
+        "DES3.new",
+        "ARC4.new",
+        "Blowfish.new"
+      ],
+      "description": "a weak hash or cipher constructor"
+    }
+  ],
+  "propagation": [
+    "use-context"
+  ],
+  "sinks": [
+    {
+      "kind": "call",
+      "description": "the weak primitive protects a password, token, signature, credential or integrity value (target name, enclosing function name or argument names)"
+    }
+  ],
+  "guards": [
+    "usedforsecurity=False",
+    "non-security identifier use"
+  ],
+  "advisory_conditions": [
+    "a weak hash deriving a cache key, file id or fingerprint is a guide violation without an attack path; it is a syntactic advisory"
+  ],
+  "false_positive_conditions": [
+    "usedforsecurity=False declares a non-security digest and is a syntactic false_positive",
+    "sha256 and stronger primitives are not sources"
+  ],
+  "syntactic": {
+    "verdict_hint": "advisory",
+    "silence_means": "false_positive",
+    "description": "weak primitive call in a non-security context"
+  },
+  "required_evidence": {
+    "local": [
+      "sink",
+      "guards",
+      "unguarded_path"
+    ]
+  },
+  "guide_basis": [
+    {
+      "guide_id": "software-security-guide-2021",
+      "control": "보안기능 4",
+      "reference": "references/diagnosis-implementation-a.md"
+    },
+    {
+      "guide_id": "python-secure-coding-guide-2022",
+      "control": "보안기능 4",
+      "reference": "references/checklist.md"
+    }
+  ],
+  "examples": {
+    "vulnerable": "import hashlib\ndef hash_password(password):\n    return hashlib.md5(password.encode()).hexdigest()\n",
+    "safe": "import hashlib\ndef hash_password(password):\n    return hashlib.sha256(password.encode()).hexdigest()\n"
+  }
+}

@@ -16,6 +16,7 @@ SINK_NODE_KINDS = {
     "method": (ast.Attribute, ast.Call),
     "subscript": (ast.Subscript,),
     "call": (ast.Call,),
+    "literal": (ast.Constant,),
     "iterate": (ast.For, ast.AsyncFor, ast.comprehension, ast.ListComp, ast.SetComp,
                 ast.GeneratorExp, ast.DictComp),
     "arith": (ast.BinOp, ast.AugAssign),

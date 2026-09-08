@@ -27,7 +27,7 @@ class ExitClassificationTest(unittest.TestCase):
             "logger = logging.getLogger(__name__)\n"
             "def load(path):\n"
             "    try:\n"
-            "        return open(path).read()\n"
+            "        return parse(path)\n"
             "    except OSError as exc:\n"
             "        logger.error('failed: %s', exc)\n"
             "        raise\n"

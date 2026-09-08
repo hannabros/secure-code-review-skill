@@ -267,25 +267,29 @@ def scan_paths(paths):
             )
         analysis = analyze_file(path, packs)
         functions[str(path)] = analysis.functions
-        for item in analysis.evidence:
-            message = (
-                f"{item.sink_desc}; source: {item.source_desc} (line {item.source_line})"
-            )
-            candidates.append(
-                {
-                    "id": candidate_id(path, item.sink_line, item.sink_line, item.rule_id, message),
-                    "file": str(path),
-                    "start_line": item.sink_line,
-                    "end_line": item.sink_line,
-                    "severity": item.severity,
-                    "verdict_hint": item.verdict_hint,
-                    "control_id": item.rule_id,
-                    "kind": "python-analyzer",
-                    "symbol": item.function,
-                    "message": message,
-                    "evidence": item.to_dict(),
-                }
-            )
+        # Syntactic false_positive hits are already explained (fail-closed handler,
+        # guarded path, placeholder secret); they feed sast_triage, not the ledger.
+        explained = [item for item in analysis.syntactic if item.verdict_hint != "false_positive"]
+        for kind, items in (("python-analyzer", analysis.evidence), ("python-syntactic", explained)):
+            for item in items:
+                message = (
+                    f"{item.sink_desc}; source: {item.source_desc} (line {item.source_line})"
+                )
+                candidates.append(
+                    {
+                        "id": candidate_id(path, item.sink_line, item.sink_line, item.rule_id, message),
+                        "file": str(path),
+                        "start_line": item.sink_line,
+                        "end_line": item.sink_line,
+                        "severity": item.severity,
+                        "verdict_hint": item.verdict_hint,
+                        "control_id": item.rule_id,
+                        "kind": kind,
+                        "symbol": item.function,
+                        "message": message,
+                        "evidence": item.to_dict(),
+                    }
+                )
     unique = {item["id"]: item for item in candidates}
     return {
         "schema_version": 1,

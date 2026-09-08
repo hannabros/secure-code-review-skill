@@ -43,8 +43,16 @@ Claude Code에서는 `/secure-code-review`, Codex에서는 `$secure-code-review`
 후보 원장도 함께 개편되었습니다. 정규식 probe 히트는 함수 단위로 묶이고, 같은 함수를 분석기가 해석했으면 `probe_statistics`(처분 의무 없음)로, 해석하지 못했으면 `unexplained-probe` 후보(처분 의무 유지)로 남습니다. 즉 `unexplained-probe` 개수가 분석기 커버리지 구멍을 그대로 드러냅니다.
 
 현재 팩이 구현된 항목은 `null-pointer-dereference`, `improper-exception-handling`,
-`missing-error-response`, `debug-code-left-in-production` 네 개이며, 나머지 45개 항목은
-기존 정규식 probe와 항목별 수동 체크로 처리됩니다.
+`missing-error-response`, `debug-code-left-in-production`, `weak-cryptography`,
+`insecure-randomness`, `hardcoded-sensitive-information`, `improper-resource-release`,
+`path-traversal-resource-injection` 아홉 개이며, 나머지 40개 항목은 기존 정규식 probe와
+항목별 수동 체크로 처리됩니다. 뒤의 다섯 팩은 **용도 판별**이 판정 축입니다. md5·random은
+비밀번호·토큰·서명 같은 보안 값에 쓰일 때만 확정이고 식별자·지터 용도는 구문층 개선권고,
+하드코드 비밀은 빈 값·플레이스홀더를 오탐으로 걸러내며, 경로 조작은 라우트·툴 진입점의 파라미터나
+`request.*` 값이 검증 없이 파일 sink에 닿으면 `needs_review`(호출자를 봐야 확정)이고, 진입점이
+그 값을 같은 파일의 헬퍼에 넘겨 헬퍼의 파라미터가 sink에 닿는 1홉 호출도 헬퍼의 sink 줄에 보고합니다.
+평범한 헬퍼의 파라미터만으로는 구문층 개선권고에 머뭅니다. 팩의 `syntactic.silence_means`가
+`false_positive`이면 해당 라인에 아무 증거도 없다는 것 자체가 "sink 아님"의 근거입니다.
 
 **예외 처리 판정 축** — 예외 처리 계열의 판정은 `except` 절의 넓이가 아니라 **핸들러가
 어떻게 종료하는가**로 결정됩니다. 로깅 후 재전파나 `sys.exit`는 fail-closed이므로 보고하지
@@ -53,10 +61,19 @@ Claude Code에서는 `/secure-code-review`, Codex에서는 `$secure-code-review`
 같은 파일의 호출부가 그 값을 실패로 취급하는지 확인한 뒤 판정하며, 호출부를 찾지 못하면
 `needs_review`로 남습니다.
 
+**2층 판정** — 팩이 있는 항목의 증거는 두 층으로 나뉩니다. 의미층(`python-analyzer`)은
+fail-open 종료, 비밀정보 흐름처럼 취약 경로를 증명하는 증거이고, 구문층(`python-syntactic`)은
+"광범위 except가 있다", "logger.debug가 있다"처럼 가이드가 금지하는 모양 자체입니다.
+구문층 히트는 의미 증거가 없을 때만 별도 후보(`SX-`)로 남으며 항상 `advisory`이고 finding이
+되지 않습니다. 구문층이 `false_positive`로 설명한 히트(재전파·종료하는 fail-closed 핸들러,
+검증된 경로 인자, 빈 값·플레이스홀더 비밀)는 후보로 올라가지 않고 `sast_triage.py`의 오탐 근거로만 쓰입니다.
+정적분석 도구가 단어 단위로 잡는 항목이 스킬에서 "증거 없음"으로 사라지지 않게 하는 장치입니다.
+
 `confirmed`로 승격하려면 증폭 근거가 필요합니다. 핸들러가 실패를 은폐하는 위험 sink
 (`eval`, `exec`, `pickle.loads`, `yaml.load`, `subprocess`, `os.system`), `try` 본문의
 보안 통제(락·인증·인가·서명·마스킹·암복호화), `True`가 허용을 뜻하는 불리언 계약,
-또는 함수·모듈명의 보안 어휘 중 하나 이상이 있어야 합니다.
+또는 함수·모듈명의 보안 어휘(auth, mask, secret, security, encrypt 등) 중 하나 이상이
+있어야 합니다. lock, token, filter는 약한 어휘로 기록만 되고 단독으로는 승격하지 않습니다.
 
 **네 단계 판정** — 후보 처분은 `confirmed`(확정) / `advisory`(개선권고) /
 `false_positive`(오탐) / `needs_review`(검토필요) 네 단계이며 모두 `severity`를 요구합니다.
@@ -71,6 +88,15 @@ python3 tests/report_accuracy.py
 ```
 
 `tests/rules/<control-id>/` 아래 합성 fixture(가이드 취약·가이드 안전·변수명 변경·함수 분리·단축 평가·잘못된 분기 guard)를 `expected.json`과 정확히 대조해 오탐·미탐 수를 출력합니다. 실제 업무 코드·변수명·경로는 포함하지 않습니다.
+
+외부 정적분석(SAST) 이슈 목록이 있으면 실제 코드로도 측정할 수 있습니다.
+
+```bash
+python3 skills/secure-code-review/scripts/sast_triage.py issue.tsv --repo-root . \
+  --golden issue_result.tsv --output draft.tsv
+```
+
+`issue.tsv`(no·이슈이름·파일경로·줄번호)의 건마다 분석기 증거를 찾아 `판정초안`(확정/개선권고/오탐/검토필요)과 근거를 `draft.tsv`에 씁니다. 이슈명은 control-routing의 항목 제목으로 매핑됩니다. `--golden`에 확정된 `issue_result.tsv`를 주면 이슈명×golden×초안 혼동행렬과 일치율을 출력하므로, 분석기 변경이 실제 코드에서 오탐·미탐을 어떻게 바꾸는지 회귀로 확인할 수 있습니다.
 
 ## 요구사항
 
@@ -286,6 +312,7 @@ Git 저장소 테스트에는 standard ignore 규칙에 걸린 untracked 파일 
 - 서로 겹치는 patch
 - sealed review input과 더 이상 일치하지 않는 소스 코드
 - 49개 control 중 누락되거나 `pending` 상태로 남은 coverage
+- 해당 항목의 후보·probe가 히트한 파일을 `reviewed_files`에 넣지 않은 `not_found` coverage
 - manifest의 전체 파일 scope hash와 일치하지 않는 coverage
 - 처분하지 않은 자동 후보, 완료하지 않은 수동 통제 체크, 확인하지 않은 scope gap
 - 분석 이후 파일이 추가·삭제·변경되어 stale 상태가 된 manifest

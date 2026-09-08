@@ -1,10 +1,15 @@
 {
   "schema_version": 1,
   "packs": {
-    "debug-code-left-in-production": "06f60a1532f8fded8154b35b8b2731835bc0cc540605bc682f8c192913740503",
-    "improper-exception-handling": "adadeae1c0ed22be74f1447ab165e3037590e81edbbcffc5bb8d2c97ab5028f8",
+    "debug-code-left-in-production": "83bece6fbdb41d9316c9c121291e2b49e16ef50685441b55a8d9fb00501f7bf9",
+    "hardcoded-sensitive-information": "380cdfc1679c7e97fafb93cf3d0124b5160ce362a554e7b6514a87196e576c86",
+    "improper-exception-handling": "a3c9f407189b0094517f4324d998683966d2db75a353aa48dd82215543417953",
+    "improper-resource-release": "6aad3665819dadac1e2463eca685f7604d993b48acd4be702fa9d2cb0b7bf498",
+    "insecure-randomness": "6fe33e00005e3cc93234919dbb58f5a3e9a2eccadefa411ed2ff98b885fae8c8",
     "missing-error-response": "11519d878420f412d73718ffcec16cc7a0db9c660528072830dc184777914d23",
-    "null-pointer-dereference": "41cec97438a2b3b97a027e672cd7a0467d3c4b835cb8211b882839a185bb820a"
+    "null-pointer-dereference": "41cec97438a2b3b97a027e672cd7a0467d3c4b835cb8211b882839a185bb820a",
+    "path-traversal-resource-injection": "99db5d8622fc5fb01b5e79ca95f3f63330dd412c103332038b6d50c6d91414d5",
+    "weak-cryptography": "cd10affbaa23ac86abb2cf3d6c7e863324d062ba32daaf59dbc2fa3a7db932ce"
   },
-  "pack_set_sha256": "6b03885e357151e623d2f5956e3ba378bc85aabd863e8009dca9951448828526"
+  "pack_set_sha256": "20c277ae2b0d4141e186761929519b1a03c6bec3a1db012b9de546ef39d743ba"
 }

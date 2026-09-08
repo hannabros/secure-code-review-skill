@@ -21,5 +21,8 @@
   ],
   "ambiguous_nocaller.py": [
     {"rule_id": "improper-exception-handling", "source_line": 7, "sink_line": 8, "kind": "return", "verdict_hint": "needs_review"}
+  ],
+  "nested_in_branch.py": [
+    {"rule_id": "improper-exception-handling", "source_line": 11, "sink_line": 12, "kind": "return", "verdict_hint": "advisory"}
   ]
 }

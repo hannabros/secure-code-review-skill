@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .cfg import FunctionFlow
+from .checkers.api_misuse import ApiMisuseChecker
 from .checkers.debug_code import DebugCodeChecker
 from .checkers.exception_handler import ExceptionChecker
 from .checkers.null_pointer import NullChecker
@@ -18,12 +19,15 @@ CHECKER_CLASSES = {"null-pointer-dereference": NullChecker}
 
 # Structural checkers do not use the null-state lattice. They receive each
 # scope's AST node once and walk it themselves.
-STRUCTURAL_CHECKER_CLASSES = (ExceptionChecker, DebugCodeChecker)
+STRUCTURAL_CHECKER_CLASSES = (ExceptionChecker, DebugCodeChecker, ApiMisuseChecker)
 
 
 @dataclass
 class AnalysisResult:
     evidence: list[Evidence] = field(default_factory=list)
+    # Guide-shape hits with no semantic proof (broad except that re-raises,
+    # debug output without secrets). Always advisory, never a finding.
+    syntactic: list[Evidence] = field(default_factory=list)
     functions: list[dict] = field(default_factory=list)
     parse_error: str | None = None
 
@@ -71,16 +75,20 @@ def local_classes(tree: ast.Module) -> set[str]:
 def _scopes(tree: ast.Module):
     yield "<module>", tree
 
-    def visit(nodes, prefix):
-        for node in nodes:
+    def visit(parent, prefix):
+        # Recurse through every statement so a def nested inside if/with/try
+        # blocks is a scope of its own, not an invisible corner of its parent.
+        for node in ast.iter_child_nodes(parent):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 qualname = f"{prefix}{node.name}"
                 yield qualname, node
-                yield from visit(node.body, f"{qualname}.")
+                yield from visit(node, f"{qualname}.")
             elif isinstance(node, ast.ClassDef):
-                yield from visit(node.body, f"{prefix}{node.name}.")
+                yield from visit(node, f"{prefix}{node.name}.")
+            else:
+                yield from visit(node, prefix)
 
-    yield from visit(tree.body, "")
+    yield from visit(tree, "")
 
 
 def applicable_structural(packs: dict[str, dict], cls) -> dict[str, dict]:
@@ -138,6 +146,7 @@ def analyze_source(source: str, filename: str, packs: dict[str, dict]) -> Analys
         flow.run(node.body, merged)
     for checker in structural:
         result.evidence.extend(checker.evidence)
+        result.syntactic.extend(checker.syntactic)
     for checker in checkers:
         result.evidence.extend(checker.evidence)
     result.evidence.sort(key=lambda item: (item.file, item.sink_line, item.rule_id, item.source_line))

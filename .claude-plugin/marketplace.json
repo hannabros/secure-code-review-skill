@@ -5,7 +5,7 @@
   },
   "metadata": {
     "description": "Exhaustive Korean secure-coding guide review with rule packs, a flow-sensitive Python analyzer, and a semantic finding gate",
-    "version": "0.3.0"
+    "version": "0.5.0"
   },
   "plugins": [
     {

@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "rule_id": "insecure-randomness",
+  "proof_level": "local",
+  "applies_to": {
+    "languages": [
+      "python"
+    ],
+    "frameworks": [
+      "stdlib"
+    ]
+  },
+  "sources": [
+    {
+      "kind": "call",
+      "names": [
+        "random.random",
+        "random.randint",
+        "random.choice",
+        "random.choices",
+        "random.randrange",
+        "random.uniform",
+        "random.getrandbits",
+        "random.sample",
+        "random.shuffle",
+        "random.randbytes"
+      ],
+      "description": "a non-cryptographic random call"
+    }
+  ],
+  "propagation": [
+    "use-context"
+  ],
+  "sinks": [
+    {
+      "kind": "call",
+      "description": "the value becomes a token, nonce, salt, OTP, session id, password or key (target name, enclosing function name or argument names)"
+    }
+  ],
+  "guards": [
+    "secrets module",
+    "os.urandom",
+    "SystemRandom"
+  ],
+  "advisory_conditions": [
+    "random in a non-security context is a guide violation only if it can later feed a security value; record it as advisory"
+  ],
+  "false_positive_conditions": [
+    "an import statement is not a sink",
+    "random used for jitter, sampling, shuffling or simulation is a syntactic advisory, not a weakness"
+  ],
+  "syntactic": {
+    "verdict_hint": "advisory",
+    "silence_means": "false_positive",
+    "description": "random module call in a non-security context"
+  },
+  "required_evidence": {
+    "local": [
+      "sink",
+      "guards",
+      "unguarded_path"
+    ]
+  },
+  "guide_basis": [
+    {
+      "guide_id": "software-security-guide-2021",
+      "control": "보안기능 8",
+      "reference": "references/diagnosis-implementation-a.md"
+    },
+    {
+      "guide_id": "python-secure-coding-guide-2022",
+      "control": "보안기능 8",
+      "reference": "references/checklist.md"
+    }
+  ],
+  "examples": {
+    "vulnerable": "import random\ndef issue_token():\n    token = random.randint(0, 999999)\n    return token\n",
+    "safe": "import secrets\ndef issue_token():\n    token = secrets.randbelow(1000000)\n    return token\n"
+  }
+}

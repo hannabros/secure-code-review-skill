@@ -300,6 +300,19 @@ class ReviewAppTest(unittest.TestCase):
         with self.assertRaisesRegex(review_app.ReviewError, "undispositioned audit candidates"):
             self.prepare()
 
+    def test_refuses_not_found_that_skipped_a_file_the_control_touched(self):
+        payload = json.loads(self.input_path.read_text(encoding="utf-8"))
+        manifest = json.loads(self.audit_path.read_text(encoding="utf-8"))
+        control = self.advisory_capable_control()
+        touched = next(item["file"] for item in manifest["candidates"] if item["control_id"] == control)
+        row = next(item for item in payload["coverage"] if item["control_id"] == control)
+        self.assertEqual(row["status"], "not_found")
+        row["reviewed_files"] = [value for value in row["reviewed_files"] if value != touched]
+        self.input_path.write_text(json.dumps(payload), encoding="utf-8")
+
+        with self.assertRaisesRegex(review_app.ReviewError, f"not_found.*{touched}"):
+            self.prepare()
+
     def test_refuses_unfinished_manual_control_check(self):
         payload = json.loads(self.input_path.read_text(encoding="utf-8"))
         payload["analysis"]["manual_check_dispositions"].pop()

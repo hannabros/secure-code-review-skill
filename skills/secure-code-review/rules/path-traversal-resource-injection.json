@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "rule_id": "path-traversal-resource-injection",
+  "proof_level": "local",
+  "applies_to": {
+    "languages": [
+      "python"
+    ],
+    "frameworks": [
+      "stdlib"
+    ]
+  },
+  "sources": [
+    {
+      "kind": "parameter",
+      "description": "a function parameter, or request/params/form/payload/body/query, that flows into a path expression"
+    }
+  ],
+  "propagation": [
+    "assignment",
+    "os.path.join",
+    "Path",
+    "same-file helper call (one hop)"
+  ],
+  "sinks": [
+    {
+      "kind": "call",
+      "description": "open, os.remove/unlink/makedirs/mkdir/rmdir/rename, shutil.rmtree/copy/move, FileResponse, send_file, Path.open/read_text/write_text/unlink"
+    }
+  ],
+  "guards": [
+    "safe/sanitize/validate/basename helper call",
+    "startswith / is_relative_to / commonpath / realpath check"
+  ],
+  "advisory_conditions": [
+    "a plain function's parameter reaching a sink has an unknown caller: syntactic advisory until the caller is read",
+    "an entry point (route, websocket, tool, command, task, endpoint, handler decorator) or a request/params/form/payload value reaching a sink is needs_review; it becomes confirmed once the missing trust-root check is confirmed by reading the caller",
+    "an entry point that passes request input into a same-file helper whose parameter reaches a sink is reported at the helper's sink as needs_review; helper-to-helper chains are not followed"
+  ],
+  "false_positive_conditions": [
+    "a path argument wrapped in a helper whose name says safe, sanitize, secure, basename, normalize, validate, clean or strict is a syntactic false_positive",
+    "a name tested against a trust root (startswith, is_relative_to, commonpath, realpath, resolve, parents) before the sink is a syntactic false_positive",
+    "a constant path or a module-level name is not a source"
+  ],
+  "syntactic": {
+    "verdict_hint": "false_positive",
+    "silence_means": "false_positive",
+    "description": "path argument validated before the sink, or a plain helper parameter with unknown caller"
+  },
+  "required_evidence": {
+    "local": [
+      "sink",
+      "guards",
+      "unguarded_path"
+    ]
+  },
+  "guide_basis": [
+    {
+      "guide_id": "software-security-guide-2021",
+      "control": "입력데이터 검증 및 표현 3",
+      "reference": "references/diagnosis-implementation-a.md"
+    },
+    {
+      "guide_id": "python-secure-coding-guide-2022",
+      "control": "입력데이터 검증 및 표현 3",
+      "reference": "references/checklist.md"
+    }
+  ],
+  "examples": {
+    "vulnerable": "import os\nBASE = '/data'\n@app.get('/files/{name}')\ndef load(name: str):\n    return open(os.path.join(BASE, name)).read()\n",
+    "safe": "import os\nBASE = '/data'\n@app.get('/files/{name}')\ndef load(name: str):\n    return open(os.path.join(BASE, os.path.basename(name))).read()\n"
+  }
+}

@@ -285,16 +285,16 @@ def build_manifest(paths) -> dict:
     for item in python_result["candidates"]:
         path = Path(item["file"]).resolve()
         relative = path.relative_to(repo_root).as_posix()
-        if item["kind"] == "python-analyzer":
+        if item["kind"] in ("python-analyzer", "python-syntactic"):
             raw_id = f"{relative}:{item['control_id']}:{item['start_line']}:{item['message']}"
             candidates.append({
-                "id": "EV-" + hashlib.sha256(raw_id.encode()).hexdigest()[:16],
+                "id": ("EV-" if item["kind"] == "python-analyzer" else "SX-") + hashlib.sha256(raw_id.encode()).hexdigest()[:16],
                 "control_id": item["control_id"],
                 "file": relative,
                 "start_line": item["start_line"],
                 "end_line": item["end_line"],
                 "language": "python",
-                "kind": "python-analyzer",
+                "kind": item["kind"],
                 "symbol": item["symbol"],
                 "message": item["message"],
                 "severities": [item["severity"]],
@@ -567,6 +567,11 @@ def validate_analysis(supplied: dict, manifest: dict, coverage: list[dict], find
     if set(gaps) != seen_gaps:
         raise ValueError(f"undispositioned scope gaps remain: {sorted(set(gaps) - seen_gaps)}")
 
+    touched_by_control: dict[str, set[str]] = {}
+    for item in [*manifest["candidates"], *manifest.get("probe_statistics", [])]:
+        if item.get("file"):
+            touched_by_control.setdefault(item["control_id"], set()).add(item["file"])
+
     for control in manifest["controls"]:
         coverage_item = coverage_by_id[control["control_id"]]
         if coverage_item.get("reviewed_scope_sha256") != control["applicable_files_sha256"]:
@@ -593,6 +598,16 @@ def validate_analysis(supplied: dict, manifest: dict, coverage: list[dict], find
         if coverage_item["status"] != expected_status:
             raise ValueError(
                 f"coverage {control['control_id']}: status {coverage_item['status']} does not match audit result {expected_status}"
+            )
+        # A control cannot be closed as not_found without reading every file where
+        # its probes or analyzer hit; an empty scanner result is not a review.
+        skipped = sorted(
+            touched_by_control.get(control["control_id"], set()) - set(coverage_item.get("reviewed_files", []))
+        )
+        if expected_status == "not_found" and skipped:
+            raise ValueError(
+                f"coverage {control['control_id']}: not_found requires reviewed_files to include "
+                f"every file the control touched; missing {skipped[:10]}"
             )
 
     return {

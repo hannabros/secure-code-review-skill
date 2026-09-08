@@ -11,8 +11,10 @@
     {"kind": "call", "description": "logger.debug, logging.debug, print, pprint, or an interactive debugger hook"}
   ],
   "guards": ["no-secret-argument", "non-debug-log-level"],
+  "syntactic": {"verdict_hint": "advisory", "description": "debug output call without a secret-vocabulary argument; remove or gate it before production"},
   "false_positive_conditions": [
-    "a debug call with no secret-vocabulary argument is not emitted; the regex probe and the manual control check cover it",
+    "a debug call with no secret-vocabulary argument is a syntactic advisory, never a finding",
+    "a container read by a plain literal key (headers.get('Content-Type')) contributes only the key, not the container name",
     "secret vocabulary appearing only in a comment is not an argument",
     "logging above debug level is out of scope for this control"
   ],
