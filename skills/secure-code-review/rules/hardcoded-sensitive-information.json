@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "rule_id": "hardcoded-sensitive-information",
+  "remediation": "비밀값을 코드에서 제거하고 환경변수나 시크릿 매니저에서 읽는다. 이미 노출된 값은 교체한다.",
+  "proof_level": "local",
+  "applies_to": {
+    "languages": [
+      "python"
+    ],
+    "frameworks": [
+      "stdlib"
+    ]
+  },
+  "sources": [
+    {
+      "kind": "literal",
+      "description": "a non-empty string literal assigned to a name, keyword or dict key that names a password, secret, token, api key, private key or credential"
+    }
+  ],
+  "propagation": [
+    "assignment",
+    "keyword-argument",
+    "dict-literal"
+  ],
+  "sinks": [
+    {
+      "kind": "literal",
+      "description": "the literal is at least 8 characters and is not a placeholder"
+    }
+  ],
+  "guards": [
+    "environment lookup",
+    "placeholder value",
+    "empty string"
+  ],
+  "advisory_conditions": [],
+  "false_positive_conditions": [
+    "an empty string or a placeholder (<...>, {...}, your_, example, dummy, changeme, xxx, test) is a syntactic false_positive",
+    "os.getenv / os.environ.get without a literal default is not a source",
+    "names that merely contain the vocabulary (tokenizer, max_tokens, account_host) are not secret names"
+  ],
+  "syntactic": {
+    "verdict_hint": "false_positive",
+    "silence_means": "false_positive",
+    "description": "secret-named assignment whose value is empty or a placeholder"
+  },
+  "required_evidence": {
+    "local": [
+      "sink",
+      "guards",
+      "unguarded_path"
+    ]
+  },
+  "guide_basis": [
+    {
+      "guide_id": "software-security-guide-2021",
+      "control": "보안기능 6",
+      "reference": "references/diagnosis-implementation-a.md"
+    },
+    {
+      "guide_id": "python-secure-coding-guide-2022",
+      "control": "보안기능 6",
+      "reference": "references/checklist.md"
+    }
+  ],
+  "examples": {
+    "vulnerable": "API_KEY = \"sk-live-abcdef123456\"\n",
+    "safe": "import os\nAPI_KEY = os.getenv(\"API_KEY\")\n"
+  }
+}

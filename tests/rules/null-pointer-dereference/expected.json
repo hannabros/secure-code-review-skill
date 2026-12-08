@@ -21,5 +21,6 @@
   "wrong_branch_guard.py": [
     {"rule_id": "null-pointer-dereference", "source_line": 5, "sink_line": 7, "kind": "attribute", "verdict_hint": "confirmed"},
     {"rule_id": "null-pointer-dereference", "source_line": 12, "sink_line": 16, "kind": "attribute", "verdict_hint": "confirmed"}
-  ]
+  ],
+  "library_receivers.py": []
 }

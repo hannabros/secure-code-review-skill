@@ -5,7 +5,7 @@ from __future__ import annotations
 import ast
 
 from .conditions import refine
-from .state import Env, Null, VarState
+from .state import Env, Null, VarState, names_in
 
 
 def _assigned_names(target: ast.expr):
@@ -16,6 +16,10 @@ def _assigned_names(target: ast.expr):
             yield from _assigned_names(element)
     elif isinstance(target, ast.Starred):
         yield from _assigned_names(target.value)
+
+
+# Shapes conditions.refine can narrow from; anything else is not worth keeping.
+_FLAG_TESTS = (ast.Compare, ast.UnaryOp, ast.BoolOp, ast.Call)
 
 
 class FunctionFlow:
@@ -133,6 +137,8 @@ class FunctionFlow:
     def _bind(self, target: ast.expr, value: ast.expr, state: VarState, env: Env) -> None:
         if isinstance(target, ast.Name):
             env.set(target.id, state)
+            if isinstance(value, _FLAG_TESTS) and target.id not in names_in(value):
+                env.flags[target.id] = value
         else:
             if isinstance(target, ast.Attribute) and isinstance(target.value, ast.Name):
                 self._sink(target, env, "attribute", target.value.id)

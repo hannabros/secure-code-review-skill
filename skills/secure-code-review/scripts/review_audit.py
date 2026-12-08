@@ -18,6 +18,7 @@ from security_scan import scan_paths
 
 
 VERSION = 1
+PROBE_HOT_FILE_LIMIT = 10
 
 # Four-tier verdict. `advisory` is a guide violation with no demonstrated
 # exploitable path: it carries no finding and is never patched.
@@ -119,6 +120,42 @@ def _function_for_line(spans, line):
             if best is None or span["start_line"] >= best["start_line"]:
                 best = span
     return best
+
+
+def _hot_files(probe_statistics, control_id) -> list[str]:
+    """Files with the most probe hits for a control: where the manual check starts."""
+    hits: dict[str, int] = {}
+    for item in probe_statistics:
+        if item["control_id"] == control_id:
+            hits[item["file"]] = hits.get(item["file"], 0) + item["match_count"]
+    return sorted(hits, key=lambda path: (-hits[path], path))[:PROBE_HOT_FILE_LIMIT]
+
+
+def _auto_dispositions(manifest: dict) -> list[dict]:
+    """Advisories the analyzer already decided, prefilled so nobody restates them.
+
+    Each row is marked `auto`; the reviewer overrides it when the code says
+    otherwise. Confirmed and needs_review hints are left for the reviewer.
+    """
+    packs = rule_packs_module.load_packs()
+    guide_names = {guide["id"]: guide["name"] for guide in ROUTING["guides"]}
+    rows = []
+    for candidate in manifest["candidates"]:
+        evidence = candidate.get("evidence") or {}
+        if evidence.get("verdict_hint") != "advisory":
+            continue
+        pack = packs[candidate["control_id"]]
+        rows.append({
+            "candidate_id": candidate["id"],
+            "status": "advisory",
+            "severity": evidence["severity"],
+            "evidence": f"{candidate['file']}:{candidate['start_line']} {evidence.get('unguarded_path') or candidate['message']}",
+            "advisory_action": pack["remediation"],
+            "guide_basis": [f"{guide_names[basis['guide_id']]} · {basis['control']}" for basis in pack["guide_basis"]],
+            "finding_ids": [],
+            "auto": True,
+        })
+    return rows
 
 
 def _combined_probe():
@@ -244,57 +281,33 @@ def build_manifest(paths) -> dict:
         language = surface["language"]
         packed = control_id in packed_controls_by_language.get(language, set())
         analyzed = language == "python" and relative not in parse_failed_files
-        if packed and analyzed:
-            # A checker interpreted this scope; the raw probe hits are a
-            # discovery statistic, not a candidate anybody must disposition.
-            probe_statistics.append({
-                "control_id": control_id,
-                "file": relative,
-                "symbol": symbol,
-                "match_count": surface["match_count"],
-                "line_ranges": ranges,
-                "probe_ids": sorted(surface["probe_ids"]),
-                "explained_by": "python-analyzer",
-            })
-            continue
-        raw_id = f"{relative}:{control_id}:{symbol}:{ranges}:{sorted(surface['probe_ids'])}"
-        span = surface.get("span")
-        start = span["start_line"] if span else ranges[0][0]
-        end = span["end_line"] if span else ranges[-1][1]
-        candidates.append({
-            "id": "RX-" + hashlib.sha256(raw_id.encode()).hexdigest()[:16],
+        # Regex hits are discovery statistics, never candidates: a checker either
+        # interpreted the scope already, or the hits only point the per-control
+        # manual check at the files worth reading first.
+        probe_statistics.append({
             "control_id": control_id,
             "file": relative,
-            "start_line": start,
-            "end_line": min(end, start + 200),
-            "language": language,
-            "kind": "unexplained-probe" if language == "python" else "regex-surface",
             "symbol": symbol,
-            "probe_ids": sorted(surface["probe_ids"]),
             "match_count": surface["match_count"],
             "line_ranges": ranges,
-            "samples": surface["samples"],
-            "message": (
-                f"{surface['match_count']} probe matches in {symbol or relative} "
-                "not explained by an analyzer"
-            ),
-            "patterns": sorted(surface["patterns"]),
+            "probe_ids": sorted(surface["probe_ids"]),
+            "explained_by": "python-analyzer" if packed and analyzed else None,
         })
 
     ast_surfaces = {}
     for item in python_result["candidates"]:
         path = Path(item["file"]).resolve()
         relative = path.relative_to(repo_root).as_posix()
-        if item["kind"] == "python-analyzer":
+        if item["kind"] in ("python-analyzer", "python-syntactic"):
             raw_id = f"{relative}:{item['control_id']}:{item['start_line']}:{item['message']}"
             candidates.append({
-                "id": "EV-" + hashlib.sha256(raw_id.encode()).hexdigest()[:16],
+                "id": ("EV-" if item["kind"] == "python-analyzer" else "SX-") + hashlib.sha256(raw_id.encode()).hexdigest()[:16],
                 "control_id": item["control_id"],
                 "file": relative,
                 "start_line": item["start_line"],
                 "end_line": item["end_line"],
                 "language": "python",
-                "kind": "python-analyzer",
+                "kind": item["kind"],
                 "symbol": item["symbol"],
                 "message": item["message"],
                 "severities": [item["severity"]],
@@ -373,6 +386,7 @@ def build_manifest(paths) -> dict:
                 "across the sealed applicable file set; disposition all indexed candidates and record residual uncertainty."
             ),
             "probe_patterns": PROBE_PATTERNS.get(control["id"], []),
+            "probe_hot_files": _hot_files(probe_statistics, control["id"]),
         })
 
     manifest = {
@@ -406,6 +420,12 @@ def build_manifest(paths) -> dict:
 
 def build_template(manifest: dict, plan: dict) -> dict:
     controls = {item["control_id"]: item for item in manifest["controls"]}
+    candidate_controls = {item["id"]: item["control_id"] for item in manifest["candidates"]}
+    auto = _auto_dispositions(manifest)
+    auto_by_control: dict[str, int] = {}
+    for row in auto:
+        control_id = candidate_controls[row["candidate_id"]]
+        auto_by_control[control_id] = auto_by_control.get(control_id, 0) + 1
     coverage = []
     for item in plan["coverage"]:
         copied = dict(item)
@@ -413,7 +433,7 @@ def build_template(manifest: dict, plan: dict) -> dict:
         copied["reviewed_scope_sha256"] = control["applicable_files_sha256"]
         copied["candidate_ids"] = control["candidate_ids"]
         copied["manual_check_ids"] = [control["manual_check_id"]] if control["applicable"] else []
-        copied["advisory_count"] = 0
+        copied["advisory_count"] = auto_by_control.get(item["control_id"], 0)
         coverage.append(copied)
     return {
         "title": "Secure code review",
@@ -421,7 +441,7 @@ def build_template(manifest: dict, plan: dict) -> dict:
         "analysis": {
             "manifest_sha256": manifest["manifest_sha256"],
             "inventory_sha256": manifest["inventory_sha256"],
-            "candidate_dispositions": [],
+            "candidate_dispositions": auto,
             "manual_check_dispositions": [],
             "scope_gap_dispositions": [],
         },
@@ -567,6 +587,11 @@ def validate_analysis(supplied: dict, manifest: dict, coverage: list[dict], find
     if set(gaps) != seen_gaps:
         raise ValueError(f"undispositioned scope gaps remain: {sorted(set(gaps) - seen_gaps)}")
 
+    touched_by_control: dict[str, set[str]] = {}
+    for item in [*manifest["candidates"], *manifest.get("probe_statistics", [])]:
+        if item.get("file"):
+            touched_by_control.setdefault(item["control_id"], set()).add(item["file"])
+
     for control in manifest["controls"]:
         coverage_item = coverage_by_id[control["control_id"]]
         if coverage_item.get("reviewed_scope_sha256") != control["applicable_files_sha256"]:
@@ -593,6 +618,16 @@ def validate_analysis(supplied: dict, manifest: dict, coverage: list[dict], find
         if coverage_item["status"] != expected_status:
             raise ValueError(
                 f"coverage {control['control_id']}: status {coverage_item['status']} does not match audit result {expected_status}"
+            )
+        # A control cannot be closed as not_found without reading every file where
+        # its probes or analyzer hit; an empty scanner result is not a review.
+        skipped = sorted(
+            touched_by_control.get(control["control_id"], set()) - set(coverage_item.get("reviewed_files", []))
+        )
+        if expected_status == "not_found" and skipped:
+            raise ValueError(
+                f"coverage {control['control_id']}: not_found requires reviewed_files to include "
+                f"every file the control touched; missing {skipped[:10]}"
             )
 
     return {

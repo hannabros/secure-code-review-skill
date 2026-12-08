@@ -71,11 +71,15 @@ DANGEROUS_SINK_DOTTED = {
     "render_template_string",
 }
 
+# Strong vocabulary names a security control on its own. Weak vocabulary
+# (lock, token, filter) is recorded but does not promote by itself: an LLM
+# token counter or a loader lock is not a security boundary.
 SECURITY_VOCABULARY = re.compile(
-    r"lock|auth|mask|sanitiz|redact|polic|token|signature|permission|secret"
-    r"|credential|encrypt|decrypt|verif|filter",
+    r"auth|mask|sanitiz|redact|polic|signature|permission|secret|security"
+    r"|credential|encrypt|decrypt|verif|password|session",
     re.IGNORECASE,
 )
+WEAK_VOCABULARY = re.compile(r"lock|token|filter", re.IGNORECASE)
 
 BOOLEAN_SUCCESS_PREFIXES = (
     "acquire", "verify", "can_", "is_allowed", "check_", "has_",
@@ -83,6 +87,7 @@ BOOLEAN_SUCCESS_PREFIXES = (
 )
 
 SEVERITY_BY_AMPLIFIER = {
+    "weak-vocabulary": "low",
     "dangerous-sink": "critical",
     "security-sink": "critical",
     "boolean-success-contract": "high",
@@ -102,6 +107,7 @@ class ExceptionChecker:
         self.filename = filename
         self.tree = tree
         self.evidence: list[Evidence] = []
+        self.syntactic: list[Evidence] = []
         self._owner_by_node: dict[int, str] = {}
         self._tests_by_stmt: dict[int, list[ast.expr]] = {}
         self._next_statement: dict[int, ast.stmt] = {}
@@ -273,24 +279,66 @@ class ExceptionChecker:
                 "kind": "security-vocabulary",
                 "detail": f"security vocabulary {match.group(0)!r} in {qualname}",
             })
+        elif WEAK_VOCABULARY.search(haystack):
+            weak = WEAK_VOCABULARY.search(haystack).group(0)
+            found.append({
+                "kind": "weak-vocabulary",
+                "detail": f"weak vocabulary {weak!r} in {qualname}; does not promote alone",
+            })
         return found
 
     def _check_handler(self, qualname: str, try_node: ast.Try, handler: ast.ExceptHandler) -> None:
+        emitted = self._check_handler_semantic(qualname, try_node, handler)
+        if EXCEPTION_RULE in emitted or EXCEPTION_RULE not in self.packs:
+            return
+        syntactic = self.packs[EXCEPTION_RULE].get("syntactic")
+        breadth = handler_breadth(handler)
+        if not syntactic or breadth not in syntactic.get("except_breadth", ()):
+            return
+        worst = worst_exit(exit_paths(handler))
+        fail_closed = worst is None or worst.exit_class == "fail-closed"
+        self.syntactic.append(
+            Evidence(
+                rule_id=EXCEPTION_RULE,
+                file=self.filename,
+                function=qualname,
+                source_line=handler.lineno,
+                source_desc=f"{breadth} except clause",
+                sink_line=handler.lineno,
+                sink_kind="handler",
+                sink_desc=syntactic.get("description", "broad except clause without semantic proof"),
+                unguarded_path=(
+                    f"except at line {handler.lineno} is {breadth}; handler is fail-closed ({worst.detail if worst else 'no exit'})"
+                    if fail_closed else
+                    f"except at line {handler.lineno} is {breadth}; handler exit is undetermined but not fail-open"
+                ),
+                confidence="low",
+                severity="low",
+                # A fail-closed handler is not a weakness however broad its clause;
+                # the row exists so the guide-shape hit is explained, not missed.
+                verdict_hint="false_positive" if fail_closed else syntactic.get("verdict_hint", "advisory"),
+                method="python-syntactic",
+            )
+        )
+
+    def _check_handler_semantic(self, qualname: str, try_node: ast.Try, handler: ast.ExceptHandler) -> set[str]:
+        """Emit semantic evidence; return the rule IDs emitted for this handler."""
         worst = worst_exit(exit_paths(handler))
         if worst is None or worst.exit_class == "fail-closed":
-            return
+            return set()
         exit_class = worst.exit_class
         resolution = ""
         if exit_class == "ambiguous":
             resolution = self._resolve_ambiguous(qualname)
             if resolution == "fail-closed":
-                return
+                return set()
             exit_class = "fail-open" if resolution == "fail-open" else "ambiguous"
         amplifiers = self._amplifiers(try_node, handler, qualname)
+        promoting = [item for item in amplifiers if item["kind"] != "weak-vocabulary"]
         breadth = handler_breadth(handler)
         if exit_class == "ambiguous":
             verdict_hint = "needs_review"
-        elif amplifiers:
+        elif promoting:
             verdict_hint = "confirmed"
         else:
             verdict_hint = "advisory"
@@ -301,9 +349,11 @@ class ExceptionChecker:
                 candidate = "high"
             if _SEVERITY_ORDER.index(candidate) < _SEVERITY_ORDER.index(severity):
                 severity = candidate
-        for rule_id in self._rules_for(exit_class, bool(amplifiers)):
+        emitted: set[str] = set()
+        for rule_id in self._rules_for(exit_class, bool(promoting)):
             if rule_id not in self.packs:
                 continue
+            emitted.add(rule_id)
             self.evidence.append(
                 Evidence(
                     rule_id=rule_id,
@@ -320,11 +370,12 @@ class ExceptionChecker:
                         f"as {exit_class} ({worst.detail})"
                         + (f"; caller contract: {resolution}" if resolution else "")
                     ),
-                    confidence="high" if amplifiers else "medium",
+                    confidence="high" if promoting else "medium",
                     severity=severity,
                     verdict_hint=verdict_hint,
                 )
             )
+        return emitted
 
     def _rules_for(self, exit_class: str, amplified: bool) -> tuple[str, ...]:
         if exit_class == "swallow":

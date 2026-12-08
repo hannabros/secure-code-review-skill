@@ -15,7 +15,7 @@ INDEX_PATH = RULES_DIR / "index.json"
 REQUIRED_FIELDS = (
     "schema_version", "rule_id", "proof_level", "applies_to", "sources",
     "propagation", "sinks", "guards", "false_positive_conditions",
-    "required_evidence", "guide_basis", "examples",
+    "required_evidence", "guide_basis", "examples", "remediation",
 )
 PROOF_LEVELS = {"dataflow", "local", "architectural"}
 

@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
   "rule_id": "null-pointer-dereference",
+  "remediation": "None이 될 수 있는 값은 사용 전에 None 여부를 검사하고, None이면 오류 응답이나 기본값 경로로 분기한다.",
   "proof_level": "dataflow",
   "applies_to": {
     "languages": ["python"],
@@ -9,7 +10,7 @@
   "sources": [
     {"kind": "method-call", "names": ["get"], "max_positional_args": 1, "default_param_index": 1, "description": "mapping .get without a non-None default"},
     {"kind": "method-call", "names": ["first", "one_or_none", "scalar", "find_one", "find_by_id"], "description": "query API returning row-or-None"},
-    {"kind": "method-call", "names": ["match", "search", "fullmatch"], "description": "regex match returning Match-or-None"},
+    {"kind": "method-call", "names": ["match", "search", "fullmatch"], "receiver": "compiled-regex", "description": "compiled-pattern method returning Match-or-None"},
     {"kind": "function-call", "names": ["re.match", "re.search", "re.fullmatch"], "description": "regex module call returning Match-or-None"},
     {"kind": "function-call", "names": ["os.getenv", "os.environ.get"], "max_positional_args": 1, "default_param_index": 1, "description": "environment lookup without a non-None default"},
     {"kind": "function-call", "names": ["getattr"], "min_positional_args": 3, "default_param_index": 2, "description": "getattr whose default may be None"},
@@ -39,7 +40,10 @@
     "each arm of a conditional expression is narrowed by its own branch assumption, so `x = x if x is not None else {}` is not a source",
     ".get() on an imported module, on an object built from one, or on an instance of a class defined in the file is a library call, not a mapping lookup",
     "a same-named variable in a different function scope is unrelated",
+    ".match / .search / .fullmatch on a receiver the file never binds to re.compile(...) is a client or query API, not a regex",
+    "a flag assigned from a null test (`found = row is not None`, `has_rows = bool(rows)`) guards the tested value until that value is rebound",
     "known limitation: receiver types are not inferred, so str.find-style int returns are excluded from sources",
+    "known limitation: a compiled pattern received as a parameter or held on self is not recognized as a regex receiver",
     "known limitation: project-specific type-guard predicates (isListLike, isNoneValue) and never-returning helpers are not recognized as guards"
   ],
   "required_evidence": {

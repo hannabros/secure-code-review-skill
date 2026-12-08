@@ -319,5 +319,95 @@ class SourceCoverageTest(unittest.TestCase):
         self.assertEqual(names, {"<module>", "a", "C.m"})
 
 
+class DerivedFlagGuardTest(unittest.TestCase):
+    """A flag assigned from a null test guards the tested variable."""
+
+    def test_bool_flag_guards_the_optional_parameter(self):
+        self.assertEqual(
+            evidence_for(
+                "from typing import Optional\n"
+                "def load(rows: Optional[list] = None):\n"
+                "    has_rows = bool(rows)\n"
+                "    if has_rows:\n"
+                "        for row in rows:\n"
+                "            print(row)\n"
+            ),
+            [],
+        )
+
+    def test_is_not_none_flag_early_return_is_safe(self):
+        self.assertEqual(
+            evidence_for(
+                "def f(d):\n"
+                "    row = d.get('k')\n"
+                "    found = row is not None\n"
+                "    if not found:\n"
+                "        return ''\n"
+                "    return row.name\n"
+            ),
+            [],
+        )
+
+    def test_flag_on_the_none_branch_still_reports(self):
+        evidence = evidence_for(
+            "def f(d):\n"
+            "    row = d.get('k')\n"
+            "    found = row is not None\n"
+            "    if not found:\n"
+            "        return row.name\n"
+            "    return ''\n"
+        )
+        self.assertEqual([item.sink_line for item in evidence], [5])
+
+    def test_flag_is_stale_after_the_variable_is_reassigned(self):
+        evidence = evidence_for(
+            "def f(d):\n"
+            "    row = d.get('k')\n"
+            "    found = bool(row)\n"
+            "    row = d.get('other')\n"
+            "    if found:\n"
+            "        return row.name\n"
+            "    return ''\n"
+        )
+        self.assertEqual([item.sink_line for item in evidence], [6])
+
+
+class RegexReceiverTest(unittest.TestCase):
+    """.match/.search/.fullmatch are Match-or-None only on a compiled pattern."""
+
+    def test_search_on_an_unknown_client_is_not_a_regex_source(self):
+        self.assertEqual(
+            evidence_for(
+                "def outer(search_client):\n"
+                "    def run():\n"
+                "        results = search_client.search(search_text='q')\n"
+                "        for hit in results:\n"
+                "            print(hit)\n"
+                "    return run\n"
+            ),
+            [],
+        )
+
+    def test_module_level_compiled_pattern_is_a_source(self):
+        evidence = evidence_for(
+            "import re\n"
+            "DIGITS = re.compile('[0-9]+')\n"
+            "def f(text):\n"
+            "    found = DIGITS.search(text)\n"
+            "    return found.group(0)\n"
+        )
+        self.assertEqual([item.sink_line for item in evidence], [5])
+
+    def test_local_compiled_pattern_is_a_source(self):
+        evidence = evidence_for(
+            "import re\n"
+            "def f(text):\n"
+            "    digits = re.compile('[0-9]+')\n"
+            "    found = digits.match(text)\n"
+            "    return found.group(0)\n"
+        )
+        self.assertEqual([item.sink_line for item in evidence], [5])
+
+
 if __name__ == "__main__":
     unittest.main()

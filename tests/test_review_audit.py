@@ -38,16 +38,105 @@ class ReviewAuditTest(unittest.TestCase):
         stats_controls = {item["control_id"] for item in manifest["probe_statistics"]}
         self.assertIn("null-pointer-dereference", stats_controls)
 
-    def test_unpacked_python_probes_are_function_scoped_candidates(self):
+    def test_regex_probe_hits_are_statistics_not_candidates(self):
         manifest = self.build_fixture_manifest()
 
-        unexplained = [
-            item for item in manifest["candidates"] if item["kind"] == "unexplained-probe"
-        ]
+        kinds = {item["kind"] for item in manifest["candidates"]}
+        unexplained = [item for item in manifest["probe_statistics"] if item["explained_by"] is None]
+
+        self.assertFalse(kinds & {"unexplained-probe", "regex-surface"})
         self.assertTrue(unexplained)
-        for item in unexplained:
-            self.assertIn("symbol", item)
-            self.assertLessEqual(item["end_line"] - item["start_line"], 80)
+
+    def test_control_lists_probe_hot_files_for_the_manual_check(self):
+        manifest = self.build_fixture_manifest()
+
+        sql = next(item for item in manifest["controls"] if item["control_id"] == "sql-injection")
+
+        self.assertIn("intentionally_vulnerable.py", " ".join(sql["probe_hot_files"]))
+
+    def test_analyzer_explained_lines_have_no_duplicate_ast_candidate(self):
+        manifest = self.build_fixture_manifest()
+
+        handlers = [
+            item for item in manifest["candidates"]
+            if item["control_id"] == "improper-exception-handling"
+            and item["file"].endswith("intentionally_vulnerable.py")
+        ]
+
+        self.assertEqual([item["kind"] for item in handlers], ["python-analyzer"])
+
+    def test_template_prefills_analyzer_decided_advisories(self):
+        with tempfile.TemporaryDirectory() as raw:
+            source = Path(raw) / "digests.py"
+            source.write_text(
+                "import hashlib\n"
+                "def cache_key(name):\n"
+                "    return hashlib.md5(name.encode()).hexdigest()\n"
+                "def hash_password(password):\n"
+                "    return hashlib.md5(password.encode()).hexdigest()\n",
+                encoding="utf-8",
+            )
+            manifest = review_audit.build_manifest([source])
+            plan = review_audit.build_plan([source])
+
+            template = review_audit.build_template(manifest, plan)
+
+        hints = {
+            item["id"]: item["evidence"]["verdict_hint"]
+            for item in manifest["candidates"] if "evidence" in item
+        }
+        prefilled = template["analysis"]["candidate_dispositions"]
+        self.assertEqual(sorted(hints.values()), ["advisory", "confirmed"])
+        self.assertEqual(
+            {item["candidate_id"] for item in prefilled},
+            {candidate_id for candidate_id, hint in hints.items() if hint == "advisory"},
+        )
+        for item in prefilled:
+            self.assertEqual(item["status"], "advisory")
+            self.assertTrue(item["auto"])
+            self.assertGreaterEqual(len(item["advisory_action"]), 10)
+            self.assertTrue(item["guide_basis"])
+            self.assertGreaterEqual(len(item["evidence"]), 20)
+        by_control = {}
+        candidates = {item["id"]: item for item in manifest["candidates"]}
+        for item in prefilled:
+            control_id = candidates[item["candidate_id"]]["control_id"]
+            by_control[control_id] = by_control.get(control_id, 0) + 1
+        for row in template["coverage"]:
+            self.assertEqual(row["advisory_count"], by_control.get(row["control_id"], 0))
+
+    def test_prefilled_template_validates_once_manual_checks_are_done(self):
+        with tempfile.TemporaryDirectory() as raw:
+            source = Path(raw) / "digests.py"
+            source.write_text(
+                "import hashlib\n"
+                "def cache_key(name):\n"
+                "    return hashlib.md5(name.encode()).hexdigest()\n",
+                encoding="utf-8",
+            )
+            manifest = review_audit.build_manifest([source])
+            template = review_audit.build_template(manifest, review_audit.build_plan([source]))
+        controls = {item["control_id"]: item for item in manifest["controls"]}
+        template["analysis"]["manual_check_dispositions"] = [
+            {
+                "check_id": control["manual_check_id"],
+                "status": "passed",
+                "severity": "low",
+                "reviewed_scope_sha256": control["applicable_files_sha256"],
+                "evidence": "digests.py read in full; no source reaches a sink for this control",
+                "traces": ["digests.py: cache_key only hashes a name"],
+                "finding_ids": [],
+            }
+            for control in manifest["controls"] if control["applicable"]
+        ]
+        for row in template["coverage"]:
+            if controls[row["control_id"]]["applicable"]:
+                row["status"] = "not_found"
+                row["reviewed_files"] = ["digests.py"]
+
+        audit = review_audit.validate_analysis(template, manifest, template["coverage"], [])
+
+        self.assertEqual([item["status"] for item in audit["candidate_dispositions"]], ["advisory"])
 
     def test_builds_single_pass_inventory_and_all_control_checks(self):
         fixture = ROOT / "tests" / "fixtures" / "intentionally_vulnerable.py"

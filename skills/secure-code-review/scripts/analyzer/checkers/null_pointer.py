@@ -12,6 +12,17 @@ from ..summary import is_optional_annotation
 CONFIDENCE = {Null.NONE: "high", Null.MAYBE_NONE: "medium"}
 
 
+REQUEST_MAPPINGS = {"POST", "GET", "args", "form", "headers", "cookies", "COOKIES", "query_params", "values", "META"}
+
+
+def _is_request_mapping(node: ast.expr) -> bool:
+    return (
+        isinstance(node, ast.Attribute)
+        and node.attr in REQUEST_MAPPINGS
+        and _dotted(node.value).rsplit(".", 1)[-1] == "request"
+    )
+
+
 def _dotted(node: ast.expr) -> str:
     if isinstance(node, ast.Name):
         return node.id
@@ -19,6 +30,9 @@ def _dotted(node: ast.expr) -> str:
         base = _dotted(node.value)
         return f"{base}.{node.attr}" if base else node.attr
     return ""
+
+
+_MAPPING_ANNOTATIONS = {"dict", "Dict", "Mapping", "MutableMapping", "defaultdict", "OrderedDict", "Any", "typing", "collections"}
 
 
 def _root_name(node: ast.expr) -> str:
@@ -54,6 +68,7 @@ class NullChecker:
         summaries: dict[str, bool],
         imported_modules: set[str] | None = None,
         local_classes: set[str] | None = None,
+        compiled_patterns: set[str] | None = None,
     ):
         self.pack = pack
         self.rule_id = pack["rule_id"]
@@ -61,6 +76,7 @@ class NullChecker:
         self.summaries = summaries
         self.imported_modules = imported_modules or set()
         self.local_classes = local_classes or set()
+        self.compiled_patterns = compiled_patterns or set()
         self.library_objects: set[str] = set()
         self.none_safe = set(pack.get("none_safe_callees", []))
         self.method_sources = {}
@@ -99,27 +115,40 @@ class NullChecker:
         either is an API call, not a mapping lookup.
         """
         found: set[str] = set()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            # A parameter annotated with a non-mapping class (`client: httpx.AsyncClient`).
+            for arg in [*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs]:
+                if arg.annotation is not None and not is_optional_annotation(arg.annotation):
+                    if _root_name(arg.annotation) not in _MAPPING_ANNOTATIONS:
+                        found.add(arg.arg)
         for item in ast.walk(node):
             if isinstance(item, ast.Assign):
-                targets, value = item.targets, item.value
+                pairs = [(item.targets, item.value)]
             elif isinstance(item, ast.AnnAssign):
-                targets, value = [item.target], item.value
+                pairs = [([item.target], item.value)]
+            elif isinstance(item, (ast.With, ast.AsyncWith)):
+                pairs = [([w.optional_vars], w.context_expr) for w in item.items if w.optional_vars]
             else:
                 continue
-            if not isinstance(value, ast.Call):
-                continue
-            if isinstance(value.func, ast.Attribute):
-                if _root_name(value.func) not in self.imported_modules:
-                    continue
-            elif isinstance(value.func, ast.Name):
-                if value.func.id not in self.local_classes:
-                    continue
-            else:
-                continue
-            for target in targets:
-                if isinstance(target, ast.Name):
-                    found.add(target.id)
+            for targets, value in pairs:
+                if isinstance(value, ast.Call):
+                    if not self._is_object_constructor(value):
+                        continue
+                elif not (isinstance(value, ast.Attribute) and _root_name(value) == "self"):
+                    continue  # `x = self._client` is an object; `x = data["k"]` may be a mapping
+                for target in targets:
+                    if isinstance(target, ast.Name):
+                        found.add(target.id)
         return found
+
+    def _is_object_constructor(self, call: ast.Call) -> bool:
+        """`module.thing()`, `LocalClass()` or `self.method()` yield objects, not mappings."""
+        if isinstance(call.func, ast.Attribute):
+            root = _root_name(call.func)
+            return root in self.imported_modules or root == "self"
+        if isinstance(call.func, ast.Name):
+            return call.func.id in self.local_classes
+        return False
 
     # ---- checker protocol -------------------------------------------------
 
@@ -174,11 +203,19 @@ class NullChecker:
             selector = self.method_sources[node.func.attr]
             label = f".{node.func.attr}()"
             receiver = node.func.value
-            if isinstance(receiver, ast.Name) and (
+            if selector.get("receiver") == "compiled-regex":
+                # Decided by the binding alone: `p = re.compile(..)` also looks
+                # like a library object, which the branch below would drop.
+                if not (isinstance(receiver, ast.Name) and receiver.id in self.compiled_patterns):
+                    selector = None
+            elif _is_request_mapping(receiver):
+                pass  # `request.POST.get('name')`: the guide's own None-deref source
+            elif not isinstance(receiver, ast.Name) or (
                 receiver.id in self.imported_modules or receiver.id in self.library_objects
             ):
-                # `requests.get(url)` / `client.get(url)` are library calls, not
-                # mapping lookups. A dotted function source below may still match.
+                # `requests.get(url)` / `client.get(url)` / `self._client().search()`
+                # are library calls, not mapping or regex lookups. A dotted
+                # function source below may still match.
                 selector = None
         if dotted in self.function_sources:
             selector = self.function_sources[dotted]
