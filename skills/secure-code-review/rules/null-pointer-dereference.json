@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
   "rule_id": "null-pointer-dereference",
+  "remediation": "None이 될 수 있는 값은 사용 전에 None 여부를 검사하고, None이면 오류 응답이나 기본값 경로로 분기한다.",
   "proof_level": "dataflow",
   "applies_to": {
     "languages": ["python"],

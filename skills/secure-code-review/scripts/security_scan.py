@@ -42,6 +42,13 @@ CALL_RULES = {
     "render_template_string": ("MEDIUM", "code-injection", "dynamic template construction; trace untrusted input"),
 }
 
+# One checker decides which of these two controls an except handler falls under,
+# so its verdict on a handler covers both.
+JUDGED_TOGETHER = {
+    "missing-error-response": "exception-handler",
+    "improper-exception-handling": "exception-handler",
+}
+
 SENSITIVE_DECORATORS = {
     "csrf.exempt": ("MEDIUM", "cross-site-request-forgery", "CSRF protection exemption; verify endpoint cannot change authenticated state"),
     "csrf_exempt": ("MEDIUM", "cross-site-request-forgery", "CSRF protection exemption; verify endpoint cannot change authenticated state"),
@@ -237,7 +244,18 @@ def scan_paths(paths):
             (line, line, severity, control_id, message, "<module>")
             for line, severity, control_id, message in comment_candidates(source)
         )
+        analysis = analyze_file(path, packs)
+        # A line the analyzer already judged (any verdict, false_positive included)
+        # needs no second, unjudged candidate from the shape layer.
+        judged = {
+            (JUDGED_TOGETHER.get(item.rule_id, item.rule_id), line)
+            for item in [*analysis.evidence, *analysis.syntactic]
+            for line in (item.source_line, item.sink_line)
+        }
         for start, end, severity, control_id, message, symbol in visitor.items:
+            family = JUDGED_TOGETHER.get(control_id, control_id)
+            if any((family, line) in judged for line in range(start, end + 1)):
+                continue
             candidates.append(
                 {
                     "id": candidate_id(path, start, end, control_id, message),
@@ -251,7 +269,6 @@ def scan_paths(paths):
                     "message": message,
                 }
             )
-        analysis = analyze_file(path, packs)
         functions[str(path)] = analysis.functions
         # Syntactic false_positive hits are already explained (fail-closed handler,
         # guarded path, placeholder secret); they feed sast_triage, not the ledger.

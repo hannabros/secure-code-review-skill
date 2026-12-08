@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
   "rule_id": "debug-code-left-in-production",
+  "remediation": "배포 전에 디버그 출력과 디버그 모드를 제거하거나, 로그 레벨·환경 설정으로 운영에서 꺼지게 한다.",
   "proof_level": "local",
   "applies_to": {"languages": ["python"], "frameworks": ["stdlib", "logging"]},
   "sources": [

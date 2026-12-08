@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
   "rule_id": "hardcoded-sensitive-information",
+  "remediation": "비밀값을 코드에서 제거하고 환경변수나 시크릿 매니저에서 읽는다. 이미 노출된 값은 교체한다.",
   "proof_level": "local",
   "applies_to": {
     "languages": [

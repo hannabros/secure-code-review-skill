@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
   "rule_id": "insecure-randomness",
+  "remediation": "토큰·키·비밀번호·세션 값은 random 대신 secrets 모듈로 생성한다. 비보안 용도라면 그 사실이 이름이나 주석으로 드러나게 한다.",
   "proof_level": "local",
   "applies_to": {
     "languages": [

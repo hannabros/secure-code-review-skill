@@ -55,6 +55,14 @@ class SastTriageTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def test_reports_which_issues_the_skill_finds_without_the_issue_list(self):
+        with open(self.root / "issue.tsv", "a", encoding="utf-8", newline="") as fh:
+            csv.writer(fh, delimiter="\t").writerow(["4", "널 포인터 역참조", "app/a.py", "22"])
+
+        rows = sast_triage.triage(self.root / "issue.tsv", self.root)
+
+        self.assertEqual([r["단독탐지"] for r in rows], ["O", "O", "O", "X"])
+
     def test_draft_verdicts(self):
         rows = sast_triage.triage(self.root / "issue.tsv", self.root)
         by_no = {r["no"]: r for r in rows}

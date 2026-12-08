@@ -20,6 +20,7 @@ RANDOM = "insecure-randomness"
 HARDCODED = "hardcoded-sensitive-information"
 RESOURCE = "improper-resource-release"
 PATH = "path-traversal-resource-injection"
+MINIMUM_SECRET_LENGTH = 8
 
 WEAK_HASH_CALLS = {"hashlib.md5", "hashlib.sha1", "md5", "sha1", "MD5.new", "SHA.new", "SHA1.new"}
 WEAK_CIPHER_CALLS = {"DES.new", "DES3.new", "ARC4.new", "Blowfish.new", "ARC2.new"}
@@ -275,8 +276,11 @@ class ApiMisuseChecker:
         text = value.value
         if not text:
             self._emit(HARDCODED, node, "literal", f"{name} is assigned an empty string, not a secret", "false_positive", syntactic=True)
-        elif len(text) < 8 or PLACEHOLDER.search(text):
+        elif PLACEHOLDER.search(text):
             self._emit(HARDCODED, node, "literal", f"{name} holds a placeholder value", "false_positive", syntactic=True)
+        elif len(text) < MINIMUM_SECRET_LENGTH:
+            # The guide's own example is passwd='1234': short is not the same as harmless.
+            self._emit(HARDCODED, node, "literal", f"{name} holds a short literal of {len(text)} characters (value redacted); confirm whether it is a live credential", "needs_review")
         else:
             self._emit(HARDCODED, node, "literal", f"{name} holds a literal secret of {len(text)} characters (value redacted)", "confirmed")
 

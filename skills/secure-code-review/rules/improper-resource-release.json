@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
   "rule_id": "improper-resource-release",
+  "remediation": "파일·소켓 같은 자원은 with 문이나 finally 블록에서 해제한다.",
   "proof_level": "local",
   "applies_to": {
     "languages": [

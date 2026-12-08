@@ -20,11 +20,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import rule_packs  # noqa: E402
 from analyzer.walk import analyze_file  # noqa: E402
+from security_scan import JUDGED_TOGETHER, Visitor  # noqa: E402
 
 ROUTING = Path(__file__).resolve().parent.parent / "references" / "control-routing.json"
 ALIASES = {"경로조작": "path-traversal-resource-injection", "널포인터역참조": "null-pointer-dereference"}
 VERDICT = {"confirmed": "확정", "advisory": "개선권고", "needs_review": "검토필요", "false_positive": "오탐"}
-COLUMNS = ("no", "이슈이름", "파일경로", "줄번호", "control_id", "판정초안", "근거", "rule_id", "source_line", "sink_line", "kind")
+COLUMNS = ("no", "이슈이름", "파일경로", "줄번호", "control_id", "판정초안", "단독탐지", "근거", "rule_id", "source_line", "sink_line", "kind")
 
 
 def _norm(title: str) -> str:
@@ -71,6 +72,23 @@ def _matches(e, line: int, spans: dict) -> bool:
     return low - 1 <= line <= high + 1
 
 
+def _family(control: str) -> str:
+    return JUDGED_TOGETHER.get(control, control)
+
+
+def _shape_lines(path: Path, tree: ast.AST | None) -> set[tuple[str, int]]:
+    """(control family, line) pairs the shape layer flags on its own."""
+    if tree is None:
+        return set()
+    visitor = Visitor(path)
+    visitor.visit(tree)
+    return {
+        (_family(control_id), line)
+        for start, end, _severity, control_id, _message, _symbol in visitor.items
+        for line in range(start, end + 1)
+    }
+
+
 def _is_import_line(tree: ast.AST, line: int) -> bool:
     return any(isinstance(n, (ast.Import, ast.ImportFrom)) and n.lineno == line for n in ast.walk(tree))
 
@@ -95,11 +113,17 @@ def triage(issues_path: Path, repo_root: Path) -> list[dict]:
                     result = analyze_file(path, packs)
                     tree = None if result.parse_error else ast.parse(path.read_text(encoding="utf-8"))
                     spans = {f["qualname"]: (f["start_line"], f["end_line"]) for f in result.functions}
-                    cache[rel] = (result.evidence + result.syntactic, tree, spans)
+                    cache[rel] = (result.evidence + result.syntactic, tree, spans, _shape_lines(path, tree))
                 else:
-                    cache[rel] = ([], None, {})
-            evidence, tree, spans = cache[rel]
+                    cache[rel] = ([], None, {}, set())
+            evidence, tree, spans, shape_lines = cache[rel]
             hits = [e for e in evidence if _matches(e, line, spans)]
+            # Would a review without this issue list have reached the line? Yes when the
+            # analyzer judged it (any verdict) or the shape layer flags it for the same control.
+            found_alone = any(_family(e.rule_id) == _family(control) for e in hits) or (
+                (_family(control), line) in shape_lines
+            )
+            row["단독탐지"] = "O" if found_alone else "X"
             # Prefer evidence from the issue's own control, then the worst verdict.
             # Semantic evidence first, then the issue's own control, then the worst verdict.
             hits.sort(key=lambda e: (e.method == "python-syntactic", e.rule_id != control, ["confirmed", "needs_review", "advisory", "false_positive"].index(e.verdict_hint)))
@@ -162,6 +186,7 @@ def main() -> int:
             w.writeheader()
             w.writerows(rows)
     print("판정초안:", dict(Counter(r["판정초안"] for r in rows)))
+    print(f"단독탐지(이슈 목록 없이 스킬이 같은 줄을 판정): {sum(r['단독탐지'] == 'O' for r in rows)}/{len(rows)}")
     if args.golden:
         s = score(rows, load_golden(args.golden))
         print(f"golden 일치: {s['agree']}/{s['total']}")
