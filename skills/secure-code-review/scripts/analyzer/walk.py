@@ -67,6 +67,26 @@ def imported_modules(tree: ast.Module) -> set[str]:
     return names
 
 
+def compiled_patterns(tree: ast.Module) -> set[str]:
+    """Names the file binds to `re.compile(...)`, at any depth.
+
+    Only these make `.search()` / `.match()` a Match-or-None source; the same
+    method names on a search client or query builder never return None.
+    """
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.Assign, ast.AnnAssign)) or not isinstance(node.value, ast.Call):
+            continue
+        func = node.value.func
+        if not (isinstance(func, ast.Attribute) and func.attr == "compile"):
+            continue
+        if not (isinstance(func.value, ast.Name) and func.value.id in {"re", "regex"}):
+            continue
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+        names.update(target.id for target in targets if isinstance(target, ast.Name))
+    return names
+
+
 def local_classes(tree: ast.Module) -> set[str]:
     """Class names defined anywhere in the file, including inside functions."""
     return {node.name for node in ast.walk(tree) if isinstance(node, ast.ClassDef)}
@@ -115,8 +135,9 @@ def analyze_source(source: str, filename: str, packs: dict[str, dict]) -> Analys
     summaries = function_summaries(tree)
     modules = imported_modules(tree)
     classes = local_classes(tree)
+    patterns = compiled_patterns(tree)
     checkers = [
-        CHECKER_CLASSES[rule_id](pack, filename, summaries, modules, classes)
+        CHECKER_CLASSES[rule_id](pack, filename, summaries, modules, classes, patterns)
         for rule_id, pack in sorted(applicable.items())
     ]
     structural = [

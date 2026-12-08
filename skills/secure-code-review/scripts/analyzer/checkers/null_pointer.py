@@ -68,6 +68,7 @@ class NullChecker:
         summaries: dict[str, bool],
         imported_modules: set[str] | None = None,
         local_classes: set[str] | None = None,
+        compiled_patterns: set[str] | None = None,
     ):
         self.pack = pack
         self.rule_id = pack["rule_id"]
@@ -75,6 +76,7 @@ class NullChecker:
         self.summaries = summaries
         self.imported_modules = imported_modules or set()
         self.local_classes = local_classes or set()
+        self.compiled_patterns = compiled_patterns or set()
         self.library_objects: set[str] = set()
         self.none_safe = set(pack.get("none_safe_callees", []))
         self.method_sources = {}
@@ -201,7 +203,12 @@ class NullChecker:
             selector = self.method_sources[node.func.attr]
             label = f".{node.func.attr}()"
             receiver = node.func.value
-            if _is_request_mapping(receiver):
+            if selector.get("receiver") == "compiled-regex":
+                # Decided by the binding alone: `p = re.compile(..)` also looks
+                # like a library object, which the branch below would drop.
+                if not (isinstance(receiver, ast.Name) and receiver.id in self.compiled_patterns):
+                    selector = None
+            elif _is_request_mapping(receiver):
                 pass  # `request.POST.get('name')`: the guide's own None-deref source
             elif not isinstance(receiver, ast.Name) or (
                 receiver.id in self.imported_modules or receiver.id in self.library_objects

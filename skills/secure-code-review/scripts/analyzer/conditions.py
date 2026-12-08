@@ -15,7 +15,7 @@ def refine(env: Env, test: ast.expr, assume: bool) -> Env:
 
 def _mark(env: Env, name: str, null: Null, kind: str, line: int) -> None:
     prev = env.get(name)
-    env.set(
+    env.narrow(
         name,
         VarState(null, prev.source_line, prev.source_desc, prev.guards + (Guard(line, kind),)),
     )
@@ -41,6 +41,9 @@ def _refine(env: Env, test: ast.expr, assume: bool) -> None:
         if assume:
             _mark(env, test.id, Null.NOT_NONE, "truthiness", test.lineno)
         # Falsy branch: value may be None, '' or 0 — no null narrowing.
+        flag_test = env.flags.get(test.id)
+        if flag_test is not None:
+            _refine(env, flag_test, assume)
         return
     if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not):
         _refine(env, test.operand, not assume)
@@ -65,6 +68,15 @@ def _refine(env: Env, test: ast.expr, assume: bool) -> None:
             _mark(env, name, Null.NONE if assume else Null.NOT_NONE, "is-none", test.lineno)
         elif isinstance(op, (ast.IsNot, ast.NotEq)):
             _mark(env, name, Null.NOT_NONE if assume else Null.NONE, "is-not-none", test.lineno)
+        return
+    if (
+        isinstance(test, ast.Call)
+        and isinstance(test.func, ast.Name)
+        and test.func.id == "bool"
+        and len(test.args) == 1
+        and not test.keywords
+    ):
+        _refine(env, test.args[0], assume)  # bool(x) tests exactly what `x` does
         return
     if (
         isinstance(test, ast.Call)
