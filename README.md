@@ -8,7 +8,7 @@ Git 저장소에서는 tracked 파일과 Git이 ignore하지 않은 untracked �
 
 리뷰 계획은 2021 가이드 49개 항목을 기준으로 생성됩니다. Python이 있으면 Python 가이드 45개 항목을 동일한 보안 속성의 control ID에 병합합니다. 전체 범위의 파일 해시·언어·라인 수를 봉인한 뒤 자동 후보와 49개 수동 통제 체크를 각각 처분합니다. 미검사 항목, 미처분 후보, 미완료 수동 체크, 확인하지 않은 파서 오류가 하나라도 남거나 파일이 변경되면 리뷰 앱이 열리지 않습니다.
 
-Claude Code에서는 `/secure-code-review`, Codex에서는 `$secure-code-review`로 호출합니다. 파일, 패키지 또는 저장소와 함께 호출하면 다음 내용을 제공합니다.
+Claude Code에서는 `/secure-code-review:secure-code-review`, Codex에서는 `$secure-code-review`로 호출합니다. 파일, 패키지 또는 저장소와 함께 호출하면 다음 내용을 제공합니다.
 
 - 저장소 기준 파일 경로와 정확한 라인 범위
 - 주변 문맥과 라인 번호가 포함된 AS-IS / TO-BE split diff
@@ -113,17 +113,10 @@ python3 skills/secure-code-review/scripts/sast_triage.py issue.tsv --repo-root .
 
 ## 설치 방법 (Claude Code)
 
-이 저장소 자체가 Claude Code marketplace입니다. marketplace를 등록한 뒤 플러그인을 설치합니다.
+이 저장소 자체가 Claude Code marketplace입니다. marketplace를 등록한 뒤 플러그인을 설치합니다. GitHub에서 설치하면 기본 브랜치(`main`)의 내용이 들어옵니다.
 
 ```bash
 claude plugin marketplace add hannabros/secure-code-review-skill
-claude plugin install secure-code-review@secure-code-review
-```
-
-로컬 사본으로 개발하려면 절대 경로를 사용합니다. `.` 같은 상대 경로는 거부되므로 전체 경로를 지정해야 합니다.
-
-```bash
-claude plugin marketplace add /absolute/path/to/secure-code-review-skill
 claude plugin install secure-code-review@secure-code-review
 ```
 
@@ -134,18 +127,45 @@ claude plugin list                        # secure-code-review@secure-code-revie
 claude plugin details secure-code-review  # Skills (1) secure-code-review
 ```
 
-Claude Code 안에서는 `/plugin` 메뉴로도 같은 작업을 할 수 있습니다. 설치 후 **새 세션**을 시작하면 스킬이 로드됩니다.
+Claude Code 안에서는 `/plugin` 메뉴로도 같은 작업을 할 수 있습니다. 설치하거나 업데이트한 뒤에는 **새 세션**을 시작해야 스킬이 로드됩니다.
 
-### 소스를 수정한 뒤 반영하기
+### 이미 설치한 플러그인 업데이트
 
-로컬 경로 marketplace는 자동으로 갱신되지 않습니다. `.claude-plugin/plugin.json`의 `version`을 올린 뒤 갱신합니다.
+설치본은 자동으로 바뀌지 않습니다. marketplace 카탈로그를 먼저 갱신한 뒤 플러그인을 업데이트합니다. 새 버전인지는 `.claude-plugin/plugin.json`의 `version`으로 판단하므로, 버전이 그대로면 내용이 달라도 갱신되지 않습니다.
 
 ```bash
 claude plugin marketplace update secure-code-review
+claude plugin update secure-code-review@secure-code-review
+claude plugin list   # Version과 Status 확인
+```
+
+`Status: ✘ disabled`로 나오면 켭니다.
+
+```bash
+claude plugin enable secure-code-review@secure-code-review
+```
+
+### 설치하지 않고 작업 사본으로 실행하기
+
+아직 `main`에 없는 브랜치나 수정 중인 소스를 바로 써 보려면, 검토할 프로젝트에서 `--plugin-dir`로 이 저장소 경로를 지정해 Claude Code를 시작합니다. 그 세션에만 로드되며 설치본과 marketplace 설정은 바뀌지 않습니다.
+
+```bash
+cd /path/to/project-to-review
+claude --plugin-dir /absolute/path/to/secure-code-review-skill
+```
+
+### 로컬 사본을 marketplace로 설치하기
+
+로컬 사본을 계속 설치본으로 쓰려면 절대 경로로 marketplace를 등록합니다. `.` 같은 상대 경로는 거부됩니다. 같은 이름(`secure-code-review`)의 marketplace가 이미 등록돼 있으면 먼저 제거합니다.
+
+```bash
+claude plugin marketplace add /absolute/path/to/secure-code-review-skill
 claude plugin install secure-code-review@secure-code-review
 ```
 
-제거는 다음과 같습니다.
+소스를 수정한 뒤에는 `.claude-plugin/plugin.json`의 `version`을 올리고 위의 업데이트 절차를 그대로 따릅니다.
+
+### 제거
 
 ```bash
 claude plugin uninstall secure-code-review@secure-code-review
@@ -154,9 +174,20 @@ claude plugin marketplace remove secure-code-review
 
 ### Claude Code 사용 예
 
+검토할 프로젝트 디렉터리에서 Claude Code를 열고 스킬을 호출합니다. 플러그인 스킬은 `플러그인:스킬` 이름으로 등록되므로 전체 이름은 `/secure-code-review:secure-code-review`이고, `/secure`까지 입력하면 자동완성 목록에 나옵니다.
+
 ```text
-/secure-code-review 이 저장소의 src/api/routes/app.py를 보안성 검토하고 localhost 리뷰 앱을 열어줘
+/secure-code-review:secure-code-review src/api/routes/app.py를 보안성 검토하고 localhost 리뷰 앱을 열어줘
 ```
+
+진행 순서는 다음과 같습니다.
+
+1. 대상 범위의 파일을 봉인하고 자동 후보를 뽑습니다.
+2. 후보와 49개 항목의 수동 체크를 판정하고, 확정 건마다 교체 코드를 만듭니다.
+3. 검증을 통과하면 `http://127.0.0.1:<port>/`의 리뷰 앱이 브라우저에 열립니다.
+4. 앱에서 수정안을 골라 Apply하면 working tree에만 반영됩니다. stage와 commit은 하지 않습니다.
+
+리뷰 앱 서버는 세션 안에서 실행되므로 검토를 마칠 때까지 세션을 닫지 않습니다.
 
 ## 설치 방법 (Codex)
 
@@ -235,6 +266,8 @@ cachebuster 버전으로 personal marketplace 설치본을 업데이트해줘.
 스킬만 설치한 경우에는 기존 설치 디렉터리를 안전하게 백업 또는 제거한 다음 `$skill-installer`를 다시 실행해야 합니다. 작업 중인 저장소를 직접 삭제 대상으로 사용하지 마세요.
 
 ## 사용 방법
+
+아래 예시는 Codex 표기입니다. Claude Code에서는 `$secure-code-review`를 `/secure-code-review:secure-code-review`로 바꿔 씁니다.
 
 새 task에서 검토할 파일 또는 저장소를 지정합니다.
 
