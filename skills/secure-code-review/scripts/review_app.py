@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import ast
 import difflib
+import functools
 import hashlib
 import json
 import mimetypes
@@ -125,6 +126,9 @@ def contained_file(repo_root: Path, relative: str) -> Path:
     return candidate
 
 
+# Every coverage row lists its reviewed files, so one file is asked about once
+# per control. prepare_session clears the cache so each session re-reads Git.
+@functools.lru_cache(maxsize=None)
 def git_ignored(repo_root: Path, relative: str) -> bool:
     """Return whether Git excludes an untracked path under standard ignore rules."""
     try:
@@ -714,6 +718,7 @@ def prepare_session(
     repo_root = repo_root.resolve()
     if not repo_root.is_dir():
         raise ReviewError(f"repository root is not a directory: {repo_root}")
+    git_ignored.cache_clear()
     supplied = read_json(findings_path)
     if audit_manifest_path is None:
         raise ReviewError("--audit-manifest is required; run review_audit.py before opening the review")

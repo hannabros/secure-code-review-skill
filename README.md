@@ -40,13 +40,17 @@ Claude Code에서는 `/secure-code-review`, Codex에서는 `$secure-code-review`
 
 **의미 검증 게이트** — `scripts/finding_gate.py`. 팩이 있는 항목의 finding은 `flow` 객체(`source`, `sink`, `guards`, `unguarded_path`)를 반드시 포함해야 하고, `sink.line`이 finding 범위 안에 있어야 하며, **그 라인에 해당 sink 종류의 AST 노드가 실제로 존재**해야 합니다. `dataflow` 수준에서는 `source.line → sink.line` 쌍이 manifest의 분석기 증거에 있어야 하며, 없으면 finding이 거부되고 후보를 `needs_review`로 처분하라는 지시가 나옵니다. finding마다 `verification_method`(`analyzer` / `ast-local` / `manual`)가 기록됩니다.
 
-후보 원장도 함께 개편되었습니다. 정규식 probe 히트는 함수 단위로 묶이고, 같은 함수를 분석기가 해석했으면 `probe_statistics`(처분 의무 없음)로, 해석하지 못했으면 `unexplained-probe` 후보(처분 의무 유지)로 남습니다. 즉 `unexplained-probe` 개수가 분석기 커버리지 구멍을 그대로 드러냅니다.
+**후보 원장** — 후보는 결정적인 두 층에서만 나옵니다. 팩이 있는 항목은 분석기 증거(`python-analyzer`, `python-syntactic`)이고, 팩이 없는 항목은 Python 가이드가 "안전하지 않은 코드 예시"로 싣는 코드 형태를 잡는 형태 탐지(`python-ast-surface`)입니다. 분석기가 이미 판정한 줄에는 형태 탐지 후보를 중복해서 만들지 않습니다.
+
+정규식 probe 히트는 후보가 아니라 `probe_statistics`입니다. 통제별 `probe_hot_files`로 수동 체크가 먼저 읽을 파일을 알려 주는 용도로만 씁니다. 판정 근거가 없는 히트를 수천 건씩 처분하게 하면 실제 검토가 기계적 처분으로 바뀌기 때문입니다.
+
+**자동 처분** — 분석기가 `advisory`로 판정한 후보는 template에 미리 채워집니다(`"auto": true`, 조치 문구는 팩의 `remediation`). 검토자가 직접 판정할 것은 분석기 힌트가 `confirmed`·`needs_review`인 후보와 형태 탐지 후보뿐입니다. 자동 처분은 코드가 다르게 말할 때 덮어쓸 수 있습니다.
 
 현재 팩이 구현된 항목은 `null-pointer-dereference`, `improper-exception-handling`,
 `missing-error-response`, `debug-code-left-in-production`, `weak-cryptography`,
 `insecure-randomness`, `hardcoded-sensitive-information`, `improper-resource-release`,
-`path-traversal-resource-injection` 아홉 개이며, 나머지 40개 항목은 기존 정규식 probe와
-항목별 수동 체크로 처리됩니다. 뒤의 다섯 팩은 **용도 판별**이 판정 축입니다. md5·random은
+`path-traversal-resource-injection` 아홉 개입니다. 나머지 항목 중 코드 형태가 있는 약점은
+형태 탐지가 후보로 올리고, 인증·인가 누락처럼 "없는 통제"는 항목별 수동 체크가 맡습니다. 뒤의 다섯 팩은 **용도 판별**이 판정 축입니다. md5·random은
 비밀번호·토큰·서명 같은 보안 값에 쓰일 때만 확정이고 식별자·지터 용도는 구문층 개선권고,
 하드코드 비밀은 빈 값·플레이스홀더를 오탐으로 걸러내며, 경로 조작은 라우트·툴 진입점의 파라미터나
 `request.*` 값이 검증 없이 파일 sink에 닿으면 `needs_review`(호출자를 봐야 확정)이고, 진입점이
@@ -83,6 +87,8 @@ fail-open 종료, 비밀정보 흐름처럼 취약 경로를 증명하는 증거
 
 ### 회귀 측정
 
+탐지 기준은 가이드 자체입니다. `tests/guide_examples/<control-id>/`에 Python 가이드 45개 항목의 예제 코드를 그대로 두고(PDF 추출로 깨진 들여쓰기만 복구), `tests/test_guide_examples.py`가 "안전하지 않은 코드 예시"는 해당 항목으로 탐지되고 "안전한 코드 예시"는 탐지되지 않음을 강제합니다. 코드 형태가 없어 수동 체크에 맡기는 예제는 테스트의 `MODEL_ONLY`에 이유와 함께 적혀 있습니다.
+
 ```bash
 python3 tests/report_accuracy.py
 ```
@@ -96,7 +102,7 @@ python3 skills/secure-code-review/scripts/sast_triage.py issue.tsv --repo-root .
   --golden issue_result.tsv --output draft.tsv
 ```
 
-`issue.tsv`(no·이슈이름·파일경로·줄번호)의 건마다 분석기 증거를 찾아 `판정초안`(확정/개선권고/오탐/검토필요)과 근거를 `draft.tsv`에 씁니다. 이슈명은 control-routing의 항목 제목으로 매핑됩니다. `--golden`에 확정된 `issue_result.tsv`를 주면 이슈명×golden×초안 혼동행렬과 일치율을 출력하므로, 분석기 변경이 실제 코드에서 오탐·미탐을 어떻게 바꾸는지 회귀로 확인할 수 있습니다.
+`issue.tsv`(no·이슈이름·파일경로·줄번호)의 건마다 분석기 증거를 찾아 `판정초안`(확정/개선권고/오탐/검토필요)과 근거를 `draft.tsv`에 씁니다. `단독탐지` 열은 이슈 목록 없이 스킬만 돌렸을 때도 같은 줄을 판정했는지(O/X)를 나타내며, 합계가 함께 출력됩니다. 이슈명은 control-routing의 항목 제목으로 매핑됩니다. `--golden`에 확정된 `issue_result.tsv`를 주면 이슈명×golden×초안 혼동행렬과 일치율을 출력하므로, 분석기 변경이 실제 코드에서 오탐·미탐을 어떻게 바꾸는지 회귀로 확인할 수 있습니다.
 
 ## 요구사항
 
@@ -256,7 +262,7 @@ python3 skills/secure-code-review/scripts/review_audit.py . \
 
 manifest에는 Git-aware 전체 파일 인벤토리, 파일별 SHA-256·언어·라인 수, 49개 control, 자동 후보, 수동 체크와 scope gap이 포함됩니다. template의 모든 `pending` 항목을 최종 판정하고 다음 원장을 빠짐없이 채워야 합니다.
 
-- `candidate_dispositions`: 모든 후보를 `confirmed`, `false_positive`, `needs_review`로 판정
+- `candidate_dispositions`: 자동 처분된 개선권고는 유지하고, 남은 후보를 `confirmed`, `advisory`, `false_positive`, `needs_review`로 판정
 - `manual_check_dispositions`: 모든 적용 항목을 `found`, `passed`, `needs_review`로 판정하고 source/protection/sink 추적 기록
 - `scope_gap_dispositions`: UTF-8 인덱싱 또는 Python AST 파싱이 불가능했던 파일을 직접 검토하거나 `needs_review`로 보존
 
@@ -274,7 +280,7 @@ python3 skills/secure-code-review/scripts/review_app.py run \
 전수조사는 49개 항목마다 저장소를 다시 읽는 방식이 아닙니다.
 
 1. 모든 대상 파일을 한 번 읽어 해시·언어·라인 인덱스를 만듭니다.
-2. 여러 통제항목의 정규식 probe를 하나의 결합된 패스로 실행하고 Python AST 후보를 병합합니다.
+2. 여러 통제항목의 정규식 probe를 하나의 결합된 패스로 실행해 통계로 남기고, Python 분석기와 형태 탐지 후보를 병합합니다.
 3. 후보를 control ID와 파일·라인별로 분류해 관련 코드 조각만 분석합니다.
 4. 인증·인가 helper, 입력 경계, 파일/DB/네트워크 sink처럼 여러 항목에서 재사용되는 분석 결과를 공유합니다.
 5. 카테고리와 디렉터리 단위로 나눠 분석하되 하나의 run-wide 원장에 결과를 병합합니다.

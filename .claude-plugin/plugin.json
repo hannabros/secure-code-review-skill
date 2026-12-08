@@ -1,7 +1,7 @@
 {
   "name": "secure-code-review",
   "description": "Seal the complete code inventory, disposition every automated candidate and all 49 guide controls, present exact fixes in a localhost review app, and apply only validated approved patches.",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "author": {
     "name": "Secure Code Review Skill"
   },

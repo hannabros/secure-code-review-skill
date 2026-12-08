@@ -27,7 +27,8 @@
               "advisory_action": {"type": "string", "minLength": 10},
               "guide_basis": {"type": "array", "items": {"type": "string", "minLength": 1}},
               "evidence": {"type": "string", "minLength": 20},
-              "finding_ids": {"type": "array", "items": {"type": "string", "minLength": 1}}
+              "finding_ids": {"type": "array", "items": {"type": "string", "minLength": 1}},
+              "auto": {"type": "boolean", "description": "Prefilled by review_audit.py from an analyzer-decided advisory"}
             }
           }
         },
