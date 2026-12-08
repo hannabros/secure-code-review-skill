@@ -12,6 +12,17 @@ from ..summary import is_optional_annotation
 CONFIDENCE = {Null.NONE: "high", Null.MAYBE_NONE: "medium"}
 
 
+REQUEST_MAPPINGS = {"POST", "GET", "args", "form", "headers", "cookies", "COOKIES", "query_params", "values", "META"}
+
+
+def _is_request_mapping(node: ast.expr) -> bool:
+    return (
+        isinstance(node, ast.Attribute)
+        and node.attr in REQUEST_MAPPINGS
+        and _dotted(node.value).rsplit(".", 1)[-1] == "request"
+    )
+
+
 def _dotted(node: ast.expr) -> str:
     if isinstance(node, ast.Name):
         return node.id
@@ -190,7 +201,9 @@ class NullChecker:
             selector = self.method_sources[node.func.attr]
             label = f".{node.func.attr}()"
             receiver = node.func.value
-            if not isinstance(receiver, ast.Name) or (
+            if _is_request_mapping(receiver):
+                pass  # `request.POST.get('name')`: the guide's own None-deref source
+            elif not isinstance(receiver, ast.Name) or (
                 receiver.id in self.imported_modules or receiver.id in self.library_objects
             ):
                 # `requests.get(url)` / `client.get(url)` / `self._client().search()`

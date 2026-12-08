@@ -204,6 +204,8 @@ class ApiMisuseChecker:
         if name in WEAK_HASH_CALLS or name in WEAK_CIPHER_CALLS or (name == "hashlib.new" and self._first_literal(call) in ("md5", "sha1")):
             if any(k.arg == "usedforsecurity" and isinstance(k.value, ast.Constant) and k.value.value is False for k in call.keywords):
                 self._emit(WEAK, call, "call", f"{name} declares usedforsecurity=False", "false_positive", syntactic=True)
+            elif name in WEAK_CIPHER_CALLS:
+                self._emit(WEAK, call, "call", f"{name} is a broken cipher; use AES-GCM or ChaCha20-Poly1305", "confirmed")
             elif self._security_use(call):
                 self._emit(WEAK, call, "call", f"{name} protects a security value ({self._security_use(call)})", "confirmed")
             else:

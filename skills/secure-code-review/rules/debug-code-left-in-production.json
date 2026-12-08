@@ -8,7 +8,8 @@
   ],
   "propagation": ["call-arg", "fstring", "format-substitution"],
   "sinks": [
-    {"kind": "call", "description": "logger.debug, logging.debug, print, pprint, or an interactive debugger hook"}
+    {"kind": "call", "description": "logger.debug, logging.debug, print, pprint, an interactive debugger hook, or a call passing debug=True"},
+    {"kind": "literal", "description": "a debug flag assigned True (DEBUG = True, app.debug = True)"}
   ],
   "guards": ["no-secret-argument", "non-debug-log-level"],
   "syntactic": {"verdict_hint": "advisory", "description": "debug output call without a secret-vocabulary argument; remove or gate it before production"},

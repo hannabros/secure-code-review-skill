@@ -8,6 +8,16 @@ import json
 import re
 
 import rule_packs
+from guide_shapes import GuideShapes
+from shape_helpers import (
+    SQL_SINKS,
+    assigned_names,
+    comment_candidates,
+    contains_untrusted,
+    dotted,
+    dynamic_string,
+    last_segment,
+)
 from analyzer.walk import analyze_file
 from review_scope import language_for_path, reviewable_files
 
@@ -33,6 +43,7 @@ CALL_RULES = {
 }
 
 SENSITIVE_DECORATORS = {
+    "csrf.exempt": ("MEDIUM", "cross-site-request-forgery", "CSRF protection exemption; verify endpoint cannot change authenticated state"),
     "csrf_exempt": ("MEDIUM", "cross-site-request-forgery", "CSRF protection exemption; verify endpoint cannot change authenticated state"),
 }
 
@@ -46,43 +57,7 @@ PATH_SINK_METHODS = {
 }
 
 
-def dotted(node):
-    if isinstance(node, ast.Name):
-        return node.id
-    if isinstance(node, ast.Attribute):
-        base = dotted(node.value)
-        return f"{base}.{node.attr}" if base else node.attr
-    return ""
-
-
-def assigned_names(node):
-    if isinstance(node, ast.Name):
-        return {node.id}
-    if isinstance(node, (ast.Tuple, ast.List)):
-        return {name for item in node.elts for name in assigned_names(item)}
-    return set()
-
-
-def contains_name(node, names):
-    return any(isinstance(item, ast.Name) and item.id in names for item in ast.walk(node))
-
-
-def contains_untrusted(node, tainted_names):
-    for item in ast.walk(node):
-        if isinstance(item, ast.Name) and item.id in tainted_names:
-            return True
-        if isinstance(item, ast.Name) and item.id in {"request", "argv", "environ"}:
-            return True
-    return False
-
-
-def dynamic_string(node):
-    if isinstance(node, (ast.JoinedStr, ast.BinOp)):
-        return True
-    return isinstance(node, ast.Call) and dotted(node.func).endswith((".format", ".join"))
-
-
-class Visitor(ast.NodeVisitor):
+class Visitor(GuideShapes, ast.NodeVisitor):
     def __init__(self, path):
         self.path = path
         self.items = []
@@ -90,6 +65,7 @@ class Visitor(ast.NodeVisitor):
         self.guarded_path_names = set()
         self.dynamic_string_names = set()
         self.scope = ["<module>"]
+        self.init_shapes()
 
     def add(self, node, severity, control_id, message):
         self.items.append(
@@ -116,12 +92,13 @@ class Visitor(ast.NodeVisitor):
         names = {name for target in node.targets for name in assigned_names(target)}
         if contains_untrusted(node.value, self.tainted_names):
             self.tainted_names.update(names)
-        if dynamic_string(node.value):
+        if dynamic_string(node.value) and not self.only_escaped(node.value):
             self.dynamic_string_names.update(names)
         if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
             for name in names:
                 if len(node.value.value) >= 8:
                     self.add_secret_literal(node, name, node.value.value)
+        self.shape_assign(node, names)
         self.generic_visit(node)
 
     def visit_AnnAssign(self, node):
@@ -138,23 +115,25 @@ class Visitor(ast.NodeVisitor):
             if isinstance(item, ast.Call) and dotted(item.func).endswith("relative_to"):
                 if isinstance(item.func, ast.Attribute) and isinstance(item.func.value, ast.Name):
                     self.guarded_path_names.add(item.func.value.id)
+        self.shape_if(node)
         self.generic_visit(node)
 
     def visit_Call(self, node):
         name = dotted(node.func)
-        if name in CALL_RULES:
+        safe_yaml = name == "yaml.load" and any(
+            k.arg == "Loader" and dotted(k.value).endswith("SafeLoader") for k in node.keywords
+        )
+        if name in CALL_RULES and not safe_yaml:
             self.add(node, *CALL_RULES[name])
+        self.shape_call(node, name)
         if name in {"subprocess.run", "subprocess.call", "subprocess.Popen", "subprocess.check_call", "subprocess.check_output"}:
             if any(k.arg == "shell" and isinstance(k.value, ast.Constant) and k.value.value is True for k in node.keywords):
                 self.add(node, "HIGH", "os-command-injection", "subprocess call with shell=True")
-        if name in {"requests.get", "requests.post", "requests.put", "requests.patch", "requests.delete", "requests.request"}:
-            if any(k.arg == "verify" and isinstance(k.value, ast.Constant) and k.value.value is False for k in node.keywords):
-                self.add(node, "HIGH", "improper-certificate-validation", "TLS certificate verification disabled")
         dynamic_sql = node.args and (
             dynamic_string(node.args[0])
             or (isinstance(node.args[0], ast.Name) and node.args[0].id in self.dynamic_string_names)
         )
-        if name.endswith(("execute", "executemany")) and dynamic_sql:
+        if last_segment(name) in SQL_SINKS and dynamic_sql:
             self.add(node, "HIGH", "sql-injection", "dynamic SQL construction; trace values and parameter binding")
         receiver = node.func.value if isinstance(node.func, ast.Attribute) else None
         receiver_names = {
@@ -218,10 +197,12 @@ class Visitor(ast.NodeVisitor):
                 self.add(decorator, *SENSITIVE_DECORATORS[name])
         self.scope.append(node.name)
         saved = (self.tainted_names, self.dynamic_string_names, self.guarded_path_names)
+        saved_shapes = self.enter_function(node)
         self.tainted_names = set()
         self.dynamic_string_names = set()
         self.guarded_path_names = set()
         self.generic_visit(node)
+        self.exit_function(node, saved_shapes)
         self.tainted_names, self.dynamic_string_names, self.guarded_path_names = saved
         self.scope.pop()
 
@@ -245,12 +226,17 @@ def scan_paths(paths):
     functions = {}
     for path in sorted(set(python_files(paths))):
         try:
-            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            source = path.read_text(encoding="utf-8")
+            tree = ast.parse(source, filename=str(path))
         except (OSError, UnicodeError, SyntaxError) as exc:
             parse_errors.append({"file": str(path), "error": str(exc)})
             continue
         visitor = Visitor(path)
         visitor.visit(tree)
+        visitor.items.extend(
+            (line, line, severity, control_id, message, "<module>")
+            for line, severity, control_id, message in comment_candidates(source)
+        )
         for start, end, severity, control_id, message, symbol in visitor.items:
             candidates.append(
                 {

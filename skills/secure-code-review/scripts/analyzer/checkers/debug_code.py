@@ -36,6 +36,13 @@ def _dotted(node: ast.expr) -> str:
     return ""
 
 
+def _enables_debug_flag(node: ast.Assign) -> bool:
+    """`DEBUG = True` or `app.debug = True`: the guide's debug-mode example."""
+    if not (isinstance(node.value, ast.Constant) and node.value.value is True):
+        return False
+    return any(_dotted(target).rsplit(".", 1)[-1].lower() == "debug" for target in node.targets)
+
+
 def _is_debug_output(call: ast.Call) -> bool:
     if isinstance(call.func, ast.Attribute):
         name = call.func.attr
@@ -98,8 +105,12 @@ class DebugCodeChecker:
         if RULE_ID not in self.packs:
             return
         for child in iter_scope_nodes(node):
+            if isinstance(child, ast.Assign) and _enables_debug_flag(child):
+                self._emit(qualname, child, "debug mode is switched on; production must run with it off", [], "medium", kind="literal")
             if not isinstance(child, ast.Call):
                 continue
+            if any(k.arg == "debug" and isinstance(k.value, ast.Constant) and k.value.value is True for k in child.keywords):
+                self._emit(qualname, child, "debug=True starts the application in debug mode", [], "medium")
             dotted = _dotted(child.func)
             if dotted in DEBUGGER_CALLS:
                 self._emit(qualname, child, "interactive debugger hook left in the code", [], "high")
@@ -118,19 +129,19 @@ class DebugCodeChecker:
                 "high",
             )
 
-    def _emit(self, qualname: str, call: ast.Call, description: str, terms: list[str], severity: str) -> None:
+    def _emit(self, qualname: str, call: ast.AST, description: str, terms: list[str], severity: str, kind: str = "call") -> None:
         self.evidence.append(
             Evidence(
                 rule_id=RULE_ID,
                 file=self.filename,
                 function=qualname,
                 source_line=call.lineno,
-                source_desc=_dotted(call.func) or "debug call",
+                source_desc=_dotted(getattr(call, "func", None)) or "debug flag",
                 sink_line=call.lineno,
-                sink_kind="call",
+                sink_kind=kind,
                 sink_desc=description,
                 guards=[{"kind": "secret-vocabulary", "detail": term} for term in terms],
-                unguarded_path=f"debug call at line {call.lineno} reaches the log unconditionally",
+                unguarded_path=f"line {call.lineno}: {description}",
                 confidence="high",
                 severity=severity,
                 verdict_hint="confirmed",
